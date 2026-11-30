@@ -9,7 +9,7 @@
 // "onsoz": [{ses, yazi?, vurus?}] (imzadan önce vurucu açılış; ilk çekimde ya da "onsozCekim": [çekimler] ile kendi çekimlerinde), "imza2": {ses, yazi?} (kilit sayacının ikinci cümlesi: sıradaki yer yerine başka bir hedef, ör. zeplin),
 // "ilk": imza çekimi (varsayılan "ucus"), "ornek": kapanıştaki örnek meslek (varsayılan "balıkçı"; katalogda, kadrosuz), "soruCekim": soru karesinin çekimi,
 // "tasinCekim": "Takip eden adaya taşınıyor" karesi (varsayılan "iskele"), "acilis": videonun İLK cümlesinin çekimi
-// (varsayılan "bayrak": meydan gönderinde dalgalanan bayrak, kart yok; null = açılış çekimi yok)}. "ilk" bir dizi de
+// (varsayılan yok; 30 Kasım: bayrak çekimi kaldırıldı, kabul edilmez)}. "ilk" bir dizi de
 // olabilir (imza cümleleri sırayla bu çekimlere bölünür, bilgi kartı yalnız ilkinde). İmza ve kapanış yine standarttan gelir. --ac: üretim bitince klasörü Finder'da açar.
 // Çekim tanımı (cekim/ilk/onsozCekim/soruCekim/tasinCekim öğeleri): "iskele" (kütüphane adı) | {"sakin": "ad", "yon"?: 1|-1 (kameranın dönüş yönü; varsayılan sırayla)} |
 //   kadraj ayarı {"yer": "iskele", "aci": rad (hedef çevresinde döndür, + saat yönünün tersi), "uzak": çarpan,
@@ -208,7 +208,7 @@ const BOS = [
   { id: "gece", govde: [c("Akşam oldu."), c("Fener yandı."), c("Bakan kimse yok.", null, true)], soru: c("Adanın ilk gecesini kim geçirecek?"), cekim: ["fener", "ucus"], saat: "20:10" },
 ];
 
-let tur, govde = [], soru, cekim = [], etiketler = [], saat = "16:40", konuId = null, ozelKanca = null, imza2 = null, ilkCekim = "ucus", ornek = "balıkçı", soruCekim = null, onsoz = [], onsozCekim = null, tasinCekim = "iskele", acilis = "bayrak";
+let tur, govde = [], soru, cekim = [], etiketler = [], saat = "16:40", konuId = null, ozelKanca = null, imza2 = null, ilkCekim = "ucus", ornek = "balıkçı", soruCekim = null, onsoz = [], onsozCekim = null, tasinCekim = "iskele", acilis = null;
 let imzaOzel = null, kapanisOzel = null, kapanisCekim = null, sonYazi = null, muzik = "cikti/muzik/ada-1.mp3", ozelAciklama = null, etiketsiz = false, sonBekle = 1.2;
 if (acilan.length) {
   tur = "acilis";
@@ -295,6 +295,16 @@ if (opt("--hikaye")) {
   onsoz = (h.onsoz ?? []).map(cc); onsozCekim = h.onsozCekim ?? null;
   if (h.acilis !== undefined) acilis = h.acilis;
 }
+// Bayrak yok (30 Kasım, kullanıcı: "bayrak öne çıkartma mantığını da kalıcı olarak temizlemeliyiz. bir anlam ifade etmemeye
+// başladı ve topluluk politikasına aykırıymış"). 7 Kasım'daki "bayrakla açılış varsayılan" kararı kaldırıldı: açılış çekimi
+// varsayılan yok; hikâyede "bayrak" çekimi (açılış dahil hiçbir yerde) kabul edilmez, üretim durur ve Claude değiştirir.
+{
+  const bayrakli = (ck) => Array.isArray(ck) ? ck.some(bayrakli) : ck === "bayrak" || (!!ck && typeof ck === "object" && Object.values(ck).some((v) => v === "bayrak" || bayrakli(v)));
+  if ([cekim, ilkCekim, onsozCekim, soruCekim, tasinCekim, acilis].some(bayrakli)) {
+    console.error('HATA: "bayrak" çekimi kaldırıldı (30 Kasım, kullanıcı; topluluk politikası). Hikâyede bayrak/gönder kullanma; açılışı olayın ya da yerin çarpıcı anıyla yap ("acilis": <çekim>) ya da "acilis" verme.');
+    process.exit(2);
+  }
+}
 if (!tur || !govde.length) {
   tur = "bos";
   const konu = BOS.find((k) => !durum.konular.includes(k.id)) ?? BOS[durum.konular.length % BOS.length];
@@ -323,9 +333,8 @@ const imza = [...onsoz, ...(imzaOzel ?? (N === 0
 const kapanis = kapanisOzel ?? [soru, c("Takip eden adaya taşınıyor."), c("Mesleğini sen seç."), c(`Yorumuna yaz: meslek, ${ornek}.`, `Yorumuna yaz:\nmeslek: ${ornek}`)];
 const cumleler = [...imza, ...govde, ...kapanis];
 // "onsozCekim" verilirse önsöz kendi çekimlerinde (bilgi kartı yok, ilk kare temiz), imza ardından ilk çekimde.
-// Açılış (7 Kasım, kullanıcı: "bayrakla başlayan videolar daha çok izlendi, varsayılan olsun ama kurgu bayrak etrafında
-// dönmesin"): videonun İLK cümlesi kendi çekiminde, varsayılan "bayrak" (kart yok, bölünmez). Bayrak yalnız burada;
-// önsözün kalan cümleleri onsozCekim'e, imza "ilk"e sırayla dağılır.
+// Açılış: "acilis" verilirse videonun İLK cümlesi kendi çekiminde (kart yok, bölünmez); önsözün kalan cümleleri onsozCekim'e,
+// imza "ilk"e sırayla dağılır. (7 Kasım'da varsayılan bayraktı; 30 Kasım'da kaldırıldı, varsayılan yok.)
 const A = acilis ? 1 : 0;
 const onGrup = onsoz.length && onsozCekim ? onsoz.length : 0;
 const imzaBas = Math.max(onGrup, A);
