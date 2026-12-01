@@ -56,7 +56,7 @@ function progress(f, text) {
 // Ağır kurulum adımları arasında tarayıcıya bir kare çizdirir (çubuk ilerlesin).
 const paint = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
 const TIPS = [
-  "TikTok'ta takip eden herkes bir sonraki taşınmada adaya yerleşir: 09:00, 15:00 ve 21:00.",
+  "TikTok'ta takip eden herkes bir sonraki taşınmada adaya yerleşir: taşınma 3 saatte bir (00:00, 03:00 … 21:00).",
   "Aşağıdaki aramaya @kullanıcıadını yaz, evini ve gününü gör.",
   "Bir sakine dokun: kamera onu izler. \"Gözünden bak\" ile arkasından yürü.",
   "Videolarımıza \"meslek: balıkçı\" yaz, sonraki taşınmada balıkçı ol.",
