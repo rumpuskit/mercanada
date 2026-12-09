@@ -159,7 +159,8 @@
     { "id": "anakara", "yer": "anakara", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 240, "kademeler": ["Stajyer", "Uzman", "Kıdemli Uzman", "Müdür"] },
     { "id": "ogrenci", "yer": "anakara", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 60, "kademeler": ["Üniversite Öğrencisi", "Üniversite Öğrencisi", "Son Sınıf Öğrencisi", "Yüksek Lisans Öğrencisi"] },
     { "id": "uzaktan", "yer": "ev", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 160, "kademeler": ["Serbest Çalışan", "Uzaktan Çalışan", "Kıdemli Uzaktan Çalışan", "Danışman"] },
-    { "id": "emekli", "yer": "ev", "vardiya": "gunduz", "hafta_sonu": false, "calismaz": true, "agirlik": 265, "kademeler": ["Emekli", "Emekli", "Emekli", "Emekli"] }
+    { "id": "emekli", "yer": "ev", "vardiya": "gunduz", "hafta_sonu": false, "calismaz": true, "agirlik": 265, "kademeler": ["Emekli", "Emekli", "Emekli", "Emekli"] },
+    { "id": "espor_oyuncusu", "yer": "plaza", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 0, "kademeler": ["Amatör Oyuncu", "E-Sporcu", "Profesyonel E-Sporcu", "E-Spor Yıldızı"], "takma": ["espor", "esporcu", "e sporcu", "e spor", "espor oyuncusu"], "kiyafet": {"top": "#6a1b9a", "bottom": "#212121", "sleeves": false} }
   ],
   "hobiler": [
     { "id": "balik", "ad": "Balık tutmak", "yer": "iskele" },
