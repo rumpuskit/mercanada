@@ -214,6 +214,7 @@ const BOS = [
 ];
 
 let tur, govde = [], soru, cekim = [], etiketler = [], saat = "16:40", konuId = null, ozelKanca = null, imza2 = null, ilkCekim = "ucus", ornek = "balıkçı", soruCekim = null, onsoz = [], onsozCekim = null, tasinCekim = "iskele", acilis = null;
+let yorumKarti = null; // 10 Aralık: tek video düzeninde karar yorumu kartı (ilk çekimde)
 let imzaOzel = null, kapanisOzel = null, kapanisCekim = null, sonYazi = null, muzik = "cikti/muzik/ada-1.mp3", ozelAciklama = null, etiketsiz = false, sonBekle = 1.2;
 if (acilan.length) {
   tur = "acilis";
@@ -287,6 +288,7 @@ if (opt("--hikaye")) {
   };
   tur = h.tur ?? "ozel"; govde = h.govde.map(cc); soru = h.soru ? cc(h.soru) : null; cekim = h.cekim; etiketler = h.etiketler ?? [];
   if (h.imza !== undefined) imzaOzel = h.imza === false ? [] : h.imza.map(cc);
+  if (h.yorumKarti?.metin && h.yorumKarti?.ad) yorumKarti = h.yorumKarti;
   if (h.kapanis) { kapanisOzel = h.kapanis.map(cc); kapanisCekim = h.kapanisCekim ?? null; sonYazi = h.sonYazi ?? null; }
   if (h.muzik !== undefined) muzik = h.muzik;
   ozelAciklama = h.aciklama ?? null; etiketsiz = !!h.etiketsiz; sonBekle = h.sonBekle ?? sonBekle;
@@ -646,6 +648,13 @@ function ozellik(k, i, shot) {
   }
   if (kapali) delete shot.yagmur;
   delete shot.otoEfekt;
+  // 10 Aralık: "yorumKarti": {"ad", "metin", "begeni"?, "son"?} → açılış çekiminde yorum kartı (yazı katmanı, stil "yorum").
+  if (yorumKarti && i === 0) {
+    const kac = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    (shot.yazilar ??= []).push({ metin: kac(yorumKarti.metin).slice(0, 160), alt: kac(String(yorumKarti.ad).replace(/^@/, "")),
+      begeni: yorumKarti.begeni > 0 ? yorumKarti.begeni : null, stil: "yorum", yer: yorumKarti.yer ?? "ust",
+      bas: -0.3 /* ilk karede tam görünür (kanca) */, son: +Math.min(shot.sure, yorumKarti.son ?? 3.2).toFixed(2) });
+  }
   if (etiketsiz) shot.etiketsiz = true;
   // Son yazı anlatım bitince belirir (altyazıyla çakışmaz); varsayılan alt kısımda, koyu "yas" biçiminde.
   if (k.sonYazi && sonYazi) shot.yazilar = [{ metin: sonYazi.metin, ...(sonYazi.alt ? { alt: sonYazi.alt } : {}), bas: Math.max(0.25, son(cumleler.length - 1) + 0.3 - k.t0), son: shot.sure + 1, yer: sonYazi.yer ?? "alt", stil: sonYazi.stil ?? "yas" }];

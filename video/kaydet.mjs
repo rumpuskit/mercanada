@@ -80,6 +80,15 @@ body.kart #card { display: block !important; }
 /* "yas" (10 Kasım): siyah kutu, altın çizgili sade alt yazı. */
 #kayit .yazi.yas .kutu { background: rgba(8, 8, 10, 0.84); color: #f4f1ea; font-weight: 800; letter-spacing: 0; box-shadow: none; }
 #kayit .yazi.yas .alt-yazi { background: #111113; color: #efe8d8; border: 3px solid #b99a55; font-weight: 700; }
+/* "yorum" (10 Aralık): karar yorumu kartı; genel tasarım (hiçbir platformun birebir kopyası değil). */
+#kayit .yazi.yorum { width: 900px; text-align: left; }
+#kayit .yorumkart { display: flex; gap: 24px; align-items: flex-start; text-align: left; background: #fff; color: #161823; border-radius: 34px;
+  padding: 28px 34px 30px 28px; box-shadow: 0 14px 44px rgba(0,0,0,.32); }
+#kayit .yorumkart .av { flex: none; width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(135deg, #ff9a6b, #e0607a);
+  color: #fff; font-weight: 900; font-size: 48px; line-height: 96px; text-align: center; }
+#kayit .yorumkart .ad { font-weight: 800; font-size: 36px; color: #6b6f7b; }
+#kayit .yorumkart .m { font-weight: 800; font-size: 54px; line-height: 1.2; margin-top: 6px; }
+#kayit .yorumkart .bg { font-weight: 800; font-size: 32px; color: #9aa0ab; margin-top: 10px; }
 #kayit .altyazi { position: absolute; left: 50%; top: 1215px; transform: translateX(-50%); width: 900px; text-align: center;
   color: #fff; font-weight: 900; font-size: 64px; line-height: 1.18; letter-spacing: -0.3px; white-space: pre-line; text-wrap: balance;
   -webkit-text-stroke: 12px #000; paint-order: stroke fill; text-shadow: 0 4px 14px rgba(0,0,0,.35); }
@@ -519,7 +528,9 @@ for (const [ci, shot] of S.cekimler.entries()) {
     for (const y of yazilar ?? []) {
       const d = document.createElement("div");
       d.className = `yazi ${y.yer ?? "ust"} ${y.stil ?? ""}`;
-      d.innerHTML = `<div class="kutu">${y.metin}</div>${y.alt ? `<br><div class="alt-yazi">${y.alt}</div>` : ""}`;
+      d.innerHTML = y.stil === "yorum"
+        ? `<div class="yorumkart"><div class="av">${(y.alt || "?").charAt(0).toUpperCase()}</div><div><div class="ad">@${y.alt}</div><div class="m">${y.metin}</div>${y.begeni != null ? `<div class="bg">♥ ${y.begeni}</div>` : ""}</div></div>`
+        : `<div class="kutu">${y.metin}</div>${y.alt ? `<br><div class="alt-yazi">${y.alt}</div>` : ""}`;
       d.style.opacity = 0;
       box.append(d);
     }
