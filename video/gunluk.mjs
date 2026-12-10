@@ -101,7 +101,12 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 /** Cümle: ses (okunan) ve yazi (altyazı; yoksa aynısı). vurus: öncesine 0,35 sn sessizlik. Büyük harfle başlar. */
 const buyuk = (t) => (t ? t[0].toLocaleUpperCase("tr") + t.slice(1) : t);
-const c = (ses, yazi = null, vurus = false) => ({ ses: buyuk(ses), ...(yazi ? { yazi: buyuk(yazi) } : {}), ...(vurus ? { vurus } : {}) });
+// 10 Aralık: ElevenLabs etiketleri ([sighs], [laughs] …) seste uygulanır; altyazıya ve açıklamaya girmez (yazi etiketsiz).
+const etiketSil = (s) => String(s).replace(/\[[^\]]*\]/g, " ").replace(/\s+([,.!?…:;])/g, "$1").replace(/\s{2,}/g, " ").trim();
+const c = (ses, yazi = null, vurus = false) => {
+  const sade = etiketSil(ses);
+  return { ses: buyuk(ses), ...(yazi ? { yazi: buyuk(yazi) } : sade !== String(ses).trim() ? { yazi: buyuk(sade) } : {}), ...(vurus ? { vurus } : {}) };
+};
 
 // --- veri --- (--veri dosya.json: deneme için sitedeki biçimde bir liste; --durum: ayrı durum dosyası)
 let data;

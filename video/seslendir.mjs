@@ -17,7 +17,7 @@ export const SES = {
   voice: "vS90pb3uG7nu8BEGqcAk", // ElevenLabs kütüphanesi: "Olivia – Podcast Host"
   model_id: "eleven_v4",
   language_code: "tr",
-  voice_settings: { stability: 0.7, similarity_boost: 0.8, style: 0, use_speaker_boost: true, speed: 1.08 },
+  voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true, speed: 1.0 }, // 10 Aralık: insansı (0,7/0/1,08 düz ve robot gibiydi),
 };
 
 export async function seslendir(S) {
@@ -57,7 +57,9 @@ export async function seslendir(S) {
     const a = pos, b = pos + p.length - 1;
     pos += p.length + 1;
     const kelimeler = [];
-    for (const m of p.matchAll(/[^\s]+/g)) kelimeler.push([m[0], al.character_start_times_seconds[a + m.index]]);
+    // 10 Aralık: etiket ([sighs] …) kelime sayılmaz (altyazı/geçiş zamanları yalnız söylenen kelimelerden)
+    const etk = [...p.matchAll(/\[[^\]]*\]/g)].map((m) => [m.index, m.index + m[0].length]);
+    for (const m of p.matchAll(/[^\s]+/g)) if (!etk.some(([x, y]) => m.index >= x && m.index < y)) kelimeler.push([m[0], al.character_start_times_seconds[a + m.index]]);
     return { yazi: S.seslendirme[k].yazi ?? p, bas: al.character_start_times_seconds[a], son: al.character_end_times_seconds[b], kelimeler };
   });
   const sure = al.character_end_times_seconds.at(-1);
