@@ -160,7 +160,8 @@
     { "id": "ogrenci", "yer": "anakara", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 60, "kademeler": ["Üniversite Öğrencisi", "Üniversite Öğrencisi", "Son Sınıf Öğrencisi", "Yüksek Lisans Öğrencisi"] },
     { "id": "uzaktan", "yer": "ev", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 160, "kademeler": ["Serbest Çalışan", "Uzaktan Çalışan", "Kıdemli Uzaktan Çalışan", "Danışman"] },
     { "id": "emekli", "yer": "ev", "vardiya": "gunduz", "hafta_sonu": false, "calismaz": true, "agirlik": 265, "kademeler": ["Emekli", "Emekli", "Emekli", "Emekli"] },
-    { "id": "espor_oyuncusu", "yer": "plaza", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 0, "kademeler": ["Amatör Oyuncu", "E-Sporcu", "Profesyonel E-Sporcu", "E-Spor Yıldızı"], "takma": ["espor", "esporcu", "e sporcu", "e spor", "espor oyuncusu"], "kiyafet": {"top": "#6a1b9a", "bottom": "#212121", "sleeves": false} }
+    { "id": "espor_oyuncusu", "yer": "plaza", "vardiya": "gunduz", "hafta_sonu": false, "agirlik": 0, "kademeler": ["Amatör Oyuncu", "E-Sporcu", "Profesyonel E-Sporcu", "E-Spor Yıldızı"], "takma": ["espor", "esporcu", "e sporcu", "e spor", "espor oyuncusu"], "kiyafet": {"top": "#6a1b9a", "bottom": "#212121", "sleeves": false} },
+    { "id": "telefoncu", "yer": "market", "vardiya": ["sabah", "gec"], "hafta_sonu": true, "agirlik": 0, "kademeler": ["Telefoncu Çırağı", "Telefoncu", "Telefon Ustası", "Baş Telefon Ustası"], "takma": ["telefon tamircisi", "telefon saticisi", "cep telefoncu", "cep telefoncusu", "telefon ustasi", "telefoncu"], "kiyafet": {"top": "#1f6feb", "bottom": "#2b2f38", "sleeves": false, "hat": "kep", "hatColor": "#16325c"} }
   ],
   "hobiler": [
     { "id": "balik", "ad": "Balık tutmak", "yer": "iskele" },
