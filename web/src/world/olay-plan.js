@@ -9,8 +9,8 @@
 // seyirci, itfaiyeci/polis/doktor olarak görev başında ya da tanık olarak görünür).
 //
 // Tür tablosu: saat penceresi [en erken başlangıç, en geç başlangıç] (yerel dakika), süre (dk), gerek (isOpen ile).
-// Adaya özgü ayarlar (türler, saat pencereleri, özel günler) olay-ayar.js'te; bu dosya üç adada (city-game, driftwood,
-// wattenoog) birebir aynıdır (social-management mac/ada/olay_esit.sh denetler).
+// Adaya özgü ayarlar (türler, saat pencereleri, özel günler) olay-ayar.js'te; bu dosya iki adada (city-game, driftwood)
+// birebir aynıdır (social-management mac/ada/olay_esit.sh denetler).
 import * as AYAR from "./olay-ayar.js";
 import { ADA_TURLERI, PENCERE, ozelGun } from "./olay-ayar.js";
 export { ADA_TURLERI, ozelGun };
@@ -89,15 +89,15 @@ export const TEMA = {
   dugun: "kasaba", film: "kasaba", yaris: "kasaba", tekne_yarisi: "kasaba", // insan etkinlikleri (iki yarış aynı tema)
 };
 const TEMA_ADLARI = ["acil", "hava", "deniz", "canli", "gok", "liman", "kasaba"];
-// Küresel yuva sırası: [ada, yuva]. Ada adı olay-ayar.js ADA. İlk sürümün sırası (iki ada); sonraki sürümler kendi
-// sırasını taşır (sira): 22 Kasım'dan üç ada (Wattenoog eklendi). Bir adanın "son olayları" sabit adımla değil, o adanın
-// küresel yuva listesinden bulunur: gün başına yuva sayısı sürüme göre değişebilir, geçmiş günler değişmez.
+// Küresel yuva sırası: [ada, yuva]. Ada adı olay-ayar.js ADA. Sürüm kendi sırasını taşıyabilir (sira). Bir adanın "son
+// olayları" sabit adımla değil, o adanın küresel yuva listesinden bulunur: gün başına yuva sayısı sürüme göre değişebilir.
 const TEMA_SIRA = [["mercanada", 0], ["driftwood", 0], ["mercanada", 1], ["driftwood", 1]];
 // Sürümler (geçmiş günler değişmesin: yeni sürüm satırı EKLE, eskisini değiştirme). adalar: o adanın tema kümesi (her temada
 // her gün ve iki yuvada en az bir türün çıkabildiği temalar; Driftwood'da kaza/yangın açılınca "acil" yeni sürümle girer).
 // turler: adaların tür listeleri (sabah, öğleden sonra; ada kendi olay-ayar.js TUR_SURUMLERI listesinde olmayanı
 // kullanmaz). onceki (yalnız ilk sürüm): sürüm gününden önceki küresel yuvaların türleri (eskiden yeniye; 15–18 Kasım).
 // sira: küresel yuva sırası (yoksa TEMA_SIRA); pencere / adaPencere / adaAgirlik: aşağıdaki kuralın o sürümdeki değerleri;
+// kayit: hesaplanmayan günler: sürüm gününden başlayarak o günlerin çıkmış türleri (TEMA_SIRA sırasıyla), yayınlanmış videolar değişmesin.
 // turPencere: tür, son N küresel yuvada (hangi adada olursa olsun) çıkmadıysa seçilir (temada başka uygun tür varsa).
 const ORTAK = ["zeplin", "fok", "hortum", "dalga", "kar", "kus", "marti", "film", "balik", "yaris", "balon", "vapur", "ucurtma"];
 const TURLER_V1 = {
@@ -109,27 +109,49 @@ const TEMA_SURUMLERI = [
   { gun: "2026-11-19",
     adalar: ADALAR_V1,
     turler: TURLER_V1,
-    onceki: ["firtina", "firtina", "yangin", "balina", "yangin", "balina", "firtina", "firtina", "kaza", "sis", "yunus", "yunus", "sis", "firtina", "kaza", "balina"] },
-  // 22 Kasım: Wattenoog (Almanya, Kuzey Denizi) katıldı. Yayın sırası Berlin saatiyle: M 12:30, W 13:30, D 18:30, M 18:30,
-  // W 20:00, D 23:30 (her adanın adımı 3). Mercanada ve Driftwood'un tema kümeleri ve tür listeleri değişmedi.
-  { gun: "2026-11-22",
-    sira: [["mercanada", 0], ["wattenoog", 0], ["driftwood", 0], ["mercanada", 1], ["wattenoog", 1], ["driftwood", 1]],
-    pencere: 4, adaPencere: 3, adaAgirlik: 16, turPencere: 6,
-    // Wattenoog 0 sakinle açıldı: listeler yalnız bugün çıkabilen türler (Kutterhafen 15, Feuerwehr 30, Polizei 40, yollar
-    // 200, Versorgungshafen 600 sakinde açılır). Plan adanın açık yerlerini bilmez (üç depoda aynı olmalı): listede olup
-    // açılmamış tür yedeğe düşer, yedek de temayı tekrarlatır (benzetim: 0 sakinde feribot 2 günde bir). Yer açılınca
-    // mac/ada/olay_kademe.mjs aşağıya "ekle" satırı yazar (2 gün sonrasından; geçmiş günler değişmez).
-    adalar: { ...ADALAR_V1, wattenoog: ["hava", "deniz", "canli", "gok", "liman", "kasaba"] },
-    turler: { ...TURLER_V1,
-      wattenoog: [["firtina", "sis", "fok", "yunus", "zeplin", "hortum", "balon", "ucurtma", "kus", "film", "yaris", "marti", "dalga", "kar", "vapur"],
-        ["firtina", "fok", "yunus", "zeplin", "hortum", "balon", "ucurtma", "kus", "film", "yaris", "marti", "dalga", "kar", "vapur"]] } },
+    onceki: ["firtina", "firtina", "yangin", "balina", "yangin", "balina", "firtina", "firtina", "kaza", "sis", "yunus", "yunus", "sis", "firtina", "kaza", "balina"],
+    kayit: [
+      ["yaris", "balik", "zeplin", "marti"],
+      ["hortum", "tekne_yarisi", "fok", "balon"],
+      ["yangin", "vapur", "dugun", "dalga"],
+      ["kus", "ucurtma", "balik", "moose"],
+      ["kaza", "film", "dalga", "kopekbaligi"],
+      ["balon", "hortum", "yaris", "balik"],
+      ["yangin", "kus", "firtina", "yunus"],
+      ["gemi", "sis", "zeplin", "tekne_yarisi"],
+      ["kaza", "marti", "fok", "dalga"],
+      ["dugun", "vapur", "ucurtma", "yaris"],
+      ["hortum", "moose", "yunus", "firtina"],
+      ["balik", "zeplin", "elektrik", "tekne_yarisi"],
+      ["kar", "balik", "fok", "marti"],
+      ["balon", "balina", "yangin", "ucurtma"],
+      ["kus", "film", "balik", "hortum"],
+      ["yunus", "vapur", "dugun", "kopekbaligi"],
+      ["ucurtma", "yaris", "marti", "kar"],
+      ["kaza", "balon", "vapur", "fok"],
+      ["yaris", "balik", "zeplin", "dalga"],
+      ["yangin", "moose", "balik", "balina"],
+      ["sis", "tekne_yarisi", "balon", "hortum"],
+      ["kaza", "zeplin", "film", "kus"],
+      ["gemi", "yaris", "firtina", "kopekbaligi"],
+      ["yangin", "ucurtma", "kus", "dalga"],
+      ["dugun", "moose", "yunus", "tekne_yarisi"],
+      ["kaza", "balik", "hortum", "balon"],
+      ["marti", "sis", "vapur", "balina"],
+      ["film", "vapur", "elektrik", "zeplin"],
+      ["kus", "yaris", "balik", "kopekbaligi"],
+      ["kar", "balik", "yangin", "ucurtma"],
+    ] },
+  // 19 Aralık'tan: aynı iki ada ve listeler, daha sıkı tür kuralları (turPencere). Yer açılınca mac/ada/olay_kademe.mjs aşağıya
+  // "ekle" satırı yazar (2 gün sonrasından; geçmiş günler değişmez).
+  { gun: "2026-12-19", sira: TEMA_SIRA, pencere: 4, adaPencere: 3, adaAgirlik: 8, turPencere: 4, adalar: ADALAR_V1, turler: TURLER_V1 },
   // Kademe satırları (olay_kademe.mjs yazar; elle de eklenebilir): { gun, kademe: "açıklama", ekle: { <ada>: { tema: [...],
   // sabah: [...], ikinci: [...] } } }. Önceki satırın her şeyini devralır, yalnız listelere ekler.
   // KADEME-SON (olay_kademe.mjs yeni satırı bu satırın önüne yazar)
 ].map((s) => ({ ...s, d: Date.parse(s.gun + "T00:00:00Z") / 86400000 })).sort((a, b) => a.d - b.d).reduce((l, s) => [...l, s.ekle ? genislet(l.at(-1), s) : s], []);
 // "ekle" satırı: önceki sürümün sırası, ayarları, tema kümeleri ve tür listeleri + eklenenler (tema sırası TEMA_ADLARI).
 function genislet(p, s) {
-  const { onceki, gun, d, kademe, ...miras } = p;
+  const { onceki, kayit, gun, d, kademe, ...miras } = p;
   const adalar = { ...p.adalar }, turler = { ...p.turler }, tek = (l) => [...new Set(l)];
   for (const [ada, e] of Object.entries(s.ekle)) {
     adalar[ada] = TEMA_ADLARI.filter((a) => (p.adalar[ada] ?? []).includes(a) || (e.tema ?? []).includes(a));
@@ -180,7 +202,14 @@ function temaDizisi(dayEnd) {
   while (T.gunSon < dayEnd) {
     const day = T.gunSon + 1, S = temaSurum(day), q = siraOf(S), { pencere, adaPencere, adaAgirlik } = ayarOf(S);
     const bugunSabah = {};
+    const kayitli = S.kayit?.[day - S.d];
     q.forEach(([ada, y], k) => {
+      if (kayitli) {
+        const n = T.tur.length, t = kayitli[k];
+        T.tur.push(t); T.aile.push(TEMA[t]); T.sonAile[TEMA[t]] = T.sonTur[t] = n - T.on; (T.sonAda[ada] ??= {})[t] = n - T.on;
+        (T.adaIdx[ada] ??= []).push(n);
+        return;
+      }
       const n = T.tur.length, g = n - T.on, kume = S.adalar[ada] ?? [];
       const sabah = y === 1 ? bugunSabah[ada] ?? null : null; // aynı adanın bugünkü sabah türü
       const liste = (S.turler[ada]?.[y] ?? []).filter((t) => OLAYLAR[t] && TEMA[t] && (y === 1 || OLAYLAR[t].yuva !== 1) && kureselGerek(S, t, day) && t !== sabah);
@@ -235,8 +264,8 @@ export function temaKumesi(day) {
   const S = temaSurum(day);
   return S ? { gun: S.gun, adalar: S.adalar, turler: S.turler, sira: siraOf(S) } : null;
 }
-/** Bir günün küresel yuvalarının türü ve teması, o günün sürüm sırasıyla (sürüm öncesi null). 19–21 Kasım: [M sabah,
- *  D sabah, M öğleden sonra, D öğleden sonra]; 22 Kasım'dan: [M, W, D sabah; M, W, D öğleden sonra]. Ada o türü açamıyorsa
+/** Bir günün küresel yuvalarının türü ve teması, o günün sürüm sırasıyla (sürüm öncesi null): [M sabah,
+ *  D sabah, M öğleden sonra, D öğleden sonra]. Ada o türü açamıyorsa
  *  (gerek) kendi seçer: temaTurleri. */
 export function gununTemalari(day) {
   const s0 = TEMA_SURUMLERI[0];
@@ -278,7 +307,7 @@ function temaTurleri(day, open, o) {
         const yasak = t.aile.slice(Math.max(0, g0 - P), g0);
         const enEski = (l) => l.sort((a, b) => (son[a] ?? -1e9) - (son[b] ?? -1e9) || kesir("temaYedek", d, y, a) - kesir("temaYedek", d, y, b))[0] ?? null;
         if (Sd.sira) {
-          // sira'lı sürümde (20 Kasım: Wattenoog 0 sakinle açıldı; Kutterhafen 15, Feuerwehr 30, yollar 200 sakinde açılır)
+          // sira'lı sürümde, az sakinli adada (yerler henüz kapalıyken)
           // yedek sık çıkar: aynı temanın tek uygun türü (feribot) 2 günde bir tekrar ediyordu. Yedek tür adanın son 3
           // gününde (kendi 6 yuvası) çıkmamış olsun; aynı temada yoksa önceki VE sonraki P küresel yuvanın temaları dışından.
           const simdi = (d - s0.d) * 2 + y, yeni = (x, n) => (son[x] ?? -1e9) < simdi - n;
