@@ -692,6 +692,7 @@ function buildFeatures(world) {
   };
 
   const fenerLamps = [];
+  const pist = []; // hastane çatısındaki helikopter pisti: iç mekân açılınca binayla gizlenir (extras)
   const glowSigns = []; // gece yanan tabelalar (hastanenin "ACİL" bandı)
   const fruit = [];
   const fountains = [];
@@ -858,7 +859,7 @@ function buildFeatures(world) {
         // Çatı: helikopter pisti.
         const pad = add(new THREE.CylinderGeometry(6, 6, 0.12, 32), label("H", 6, 6, "#4b5b52", "#ffffff"), f.bx, y0 + f.roofY + 0.1, f.z, 0, false);
         pad.rotation.y = Math.PI / 2;
-        add(new THREE.TorusGeometry(5.2, 0.12, 6, 40).rotateX(Math.PI / 2), paint, f.bx, y0 + f.roofY + 0.18, f.z, 0, false);
+        pist.push([f, pad], [f, add(new THREE.TorusGeometry(5.2, 0.12, 6, 40).rotateX(Math.PI / 2), paint, f.bx, y0 + f.roofY + 0.18, f.z, 0, false)]);
         break;
       }
       case "gol": {
@@ -1264,6 +1265,10 @@ function buildFeatures(world) {
   const capMat = std("#d9dde2", { metalness: 0.6, roughness: 0.3 });
   const at = (b, lx, lz) => [b.x + lx * Math.cos(b.rot) + lz * Math.sin(b.rot), b.z - lx * Math.sin(b.rot) + lz * Math.cos(b.rot)];
   const extras = []; // bina gizlenince (iç görünüm) onunla gizlenir: setHidden
+  for (const [f, mesh] of pist) {
+    const owner = world.buildings.find((b) => b.kind === "saglik" && Math.hypot(b.x - f.bx, b.z - f.z) < 5);
+    if (owner) extras.push({ owner, mesh });
+  }
   for (const b of world.buildings) {
     if (b.kind !== "carsi" || !b.style?.shop) continue;
     const ekle = (...a) => { const m = add(...a); extras.push({ owner: b, mesh: m }); return m; };

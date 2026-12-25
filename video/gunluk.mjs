@@ -11,10 +11,10 @@
 // "tasinCekim": "Takip eden adaya taşınıyor" karesi (varsayılan "iskele"), "acilis": videonun İLK cümlesinin çekimi
 // (varsayılan yok; 30 Kasım: bayrak çekimi kaldırıldı, kabul edilmez)}. "ilk" bir dizi de
 // olabilir (imza cümleleri sırayla bu çekimlere bölünür, bilgi kartı yalnız ilkinde). İmza ve kapanış yine standarttan gelir. --ac: üretim bitince klasörü Finder'da açar.
-// Çekim tanımı (cekim/ilk/onsozCekim/soruCekim/tasinCekim öğeleri): "iskele" (kütüphane adı) | {"sakin": "ad", "yon"?: 1|-1 (kameranın dönüş yönü; varsayılan sırayla)} |
+// Çekim tanımı (cekim/ilk/onsozCekim/soruCekim/tasinCekim öğeleri): "iskele" (kütüphane adı) | {"sakin": "ad", "yon"?: 1|-1 (kameranın dönüş yönü; varsayılan sırayla), "aci"?, "uzak"?, "yuk"?, "fov"?, "etiketler"?: true (başkalarının adı da)} |
 //   kadraj ayarı {"yer": "iskele", "aci": rad (hedef çevresinde döndür, + saat yönünün tersi), "uzak": çarpan,
 //   "yuk": yükseklik çarpanı, "varyant": n (kütüphanedeki n. açı)} | ham kamera {"kamera": [[kx,ky,kz, bx,by,bz] başta,
-//   [..] sonda], "vapur": true (iskelede vapur dakikası)}. Ayarlı/ham çekim otomatik döndürülmez (yalnız itme/çekme);
+//   [..] sonda], "vapur": true (iskelede vapur dakikası), "bul"?: "ad"}. Ayarlı/ham çekim otomatik döndürülmez (yalnız itme/çekme);
 //   2,6 sn'yi geçip bölünürse sonraki parçalar ondan yarım ölçüde sapar, ya da "parcalar": [{aci, uzak, yuk}] ile
 //   parça başına kadraj (kamera için {"kamera": ..} de olur).
 // Özel gün alanları (10 Kasım 2026 anması için eklendi; başka günlerde de kullanılabilir):
@@ -43,6 +43,7 @@
 //   zorlar), --ad test-x (ayrı çıktı klasörü). Efektler: siren, vapur, siren-arac, carpisma, gok, yagmur, korna, su,
 //   kalabalik (efekt.mjs; "efekt": ad | {ad, sure, ses dB, bas sn} | dizi | false; araç çekiminde siren, fırtınada
 //   yağmur kendiliğinden).
+// --sessiz: kamera denemesi; ses üretilmez, süreler tahmin edilir (yalnız --cekim-dene ile).
 // --cekim-dene N: önizleme ölçeğinde yalnız N. çekimi çizer (sesi önbellekten), cekimN-kareler.jpg (baş/orta/son) yazar;
 //   kadrajı tek tek düzeltmek için (tam önizlemeden ~10 kat hızlı). Durum yazılmaz.
 //
@@ -348,13 +349,13 @@ const imzaBas = Math.max(onGrup, A);
 const ilkler = Array.isArray(ilkCekim) ? ilkCekim : [ilkCekim];
 const gruplar = [
   ...(A ? [{ cekim: acilis, acilis: true, ilk: 0, son: 0 }] : []),
-  ...(onGrup > A ? splitGovde(onGrup - A, onsozCekim).map(([a, b, ck]) => ({ cekim: ck, ilk: A + a, son: A + b })) : []),
-  ...(imza.length > imzaBas ? splitGovde(imza.length - imzaBas, ilkler).map(([a, b, ck], i) => ({ cekim: ck, ...(i === 0 ? { arayuz: true } : {}), ilk: imzaBas + a, son: imzaBas + b })) : []),
-  ...splitGovde(govde.length, cekim).map(([a, b, ck]) => ({ cekim: ck, ilk: imza.length + a, son: imza.length + b })),
+  ...(onGrup > A ? splitGovde(onGrup - A, onsozCekim).map(([a, b, ck, ek]) => ({ cekim: ck, ek, ilk: A + a, son: A + b })) : []),
+  ...(imza.length > imzaBas ? splitGovde(imza.length - imzaBas, ilkler).map(([a, b, ck, ek], i) => ({ cekim: ck, ek, ...(i === 0 ? { arayuz: true } : {}), ilk: imzaBas + a, son: imzaBas + b })) : []),
+  ...splitGovde(govde.length, cekim).map(([a, b, ck, ek]) => ({ cekim: ck, ek, ilk: imza.length + a, son: imza.length + b })),
   // Kapanış üç çekim: soru (konunun son açısı), "takip eden adaya taşınıyor" (iskele), istek kalıbı (yazılı son kare).
   // Özel kapanışta ("kapanis"): cümleler kapanisCekim'e bölünür, son karede sonYazi.
   ...(kapanisOzel
-    ? splitGovde(kapanis.length, kapanisCekim ?? [cekim.at(-1)]).map(([a, b, ck], i, arr) => ({ cekim: ck, ilk: imza.length + govde.length + a, son: imza.length + govde.length + b, ...(i === arr.length - 1 ? { sonYazi: true } : {}) }))
+    ? splitGovde(kapanis.length, kapanisCekim ?? [cekim.at(-1)]).map(([a, b, ck, ek], i, arr) => ({ cekim: ck, ek, ilk: imza.length + govde.length + a, son: imza.length + govde.length + b, ...(i === arr.length - 1 ? { sonYazi: true } : {}) }))
     : [
       { cekim: soruCekim ?? (sakinMi(cekim.at(-1)) ? "meydan" : cekim.at(-1)), varyantEk: 1, ilk: imza.length + govde.length, son: imza.length + govde.length },
       { cekim: tasinCekim, tasin: true, ilk: imza.length + govde.length + 1, son: imza.length + govde.length + 1 },
@@ -366,8 +367,12 @@ function sakinMi(ck) { return !!ck && typeof ck === "object" && "sakin" in ck; }
 function ckAnahtar(ck) { return typeof ck === "string" ? ck : sakinMi(ck) ? "sakin:" + ck.sakin : ck.yer ?? JSON.stringify(ck.kamera); }
 function splitGovde(n, ck) {
   // Gövde cümleleri çekimlere sırayla bölünür (en az bir cümle).
+  // Çekim cümleden çoksa kalanlar cümlenin içine sırayla girer (25 Aralık: "ilk"in 3. çekimi sessizce atılıyordu).
   const k = Math.min(ck.length, n), out = [];
-  for (let i = 0; i < k; i++) out.push([Math.floor((i * n) / k), Math.floor(((i + 1) * n) / k) - 1, ck[i]]);
+  for (let i = 0; i < k; i++) {
+    const [x, ...ek] = ck.slice(Math.floor((i * ck.length) / k), Math.floor(((i + 1) * ck.length) / k));
+    out.push([Math.floor((i * n) / k), Math.floor(((i + 1) * n) / k) - 1, x, ek]);
+  }
   return out;
 }
 
@@ -375,7 +380,7 @@ const ad = opt("--ad") ? `gunluk/${opt("--ad")}` : `gunluk/${tarih}-${yuva}`; //
 const out = resolve("cikti", ad);
 mkdirSync(out, { recursive: true });
 const aralar = Object.fromEntries(cumleler.map((x, k) => [k, x.ara ?? (x.vurus ? 0.35 : 0)]).filter(([, d]) => d));
-const S0 = { ad, seslendirme: cumleler.map(({ ses, yazi }) => ({ ses, ...(yazi ? { yazi } : {}) })), aralar };
+const S0 = { ad, ...(args.includes("--sessiz") ? { sessiz: true } : {}), seslendirme: cumleler.map(({ ses, yazi }) => ({ ses, ...(yazi ? { yazi } : {}) })), aralar };
 
 console.log(`${tarih} ${yuva} · ${tur}${konuId ? ` (${konuId})` : ""} · nüfus ${N}, takipçi ${takipci}`);
 for (const x of cumleler) console.log("   " + x.ses + (x.vurus ? "   [vuruş]" : ""));
@@ -397,6 +402,7 @@ writeFileSync(`${out}/malzeme.json`, JSON.stringify({ tarih, yuva, tur, konuId, 
 
 const dene = opt("--cekim-dene"); // tek çekim denemesi (önizleme ölçeği, durum yazılmaz)
 const onizleme = args.includes("--onizleme") || !!dene;
+if (args.includes("--sessiz") && !dene) { console.error("--sessiz yalnız --cekim-dene ile"); process.exit(1); }
 if (!args.includes("--uret") && !dene) {
   writeFileSync(`${out}/senaryo-taslak.json`, JSON.stringify({ ...S0, gruplar }, null, 2));
   console.log(`taslak: ${out} (üretmek için --uret)`);
@@ -420,7 +426,18 @@ gruplar.forEach((g, gi) => {
   // veriyordu (7 Kasım kod notu). Açılış çekimi hiç bölünmez.
   // Özel kapanışın son karesi (yazılı) bölünmez.
   const parca = g.cekim === "kapanis" || g.acilis || g.sonYazi ? 1 : Math.max(1, Math.ceil((t1 - t0) / (sakin ? 4.2 : PARCA) - 0.12));
-  for (let k = 0; k < parca; k++) kesitler.push({ ...g, parca: k, g0: t0, cekim: sakin && k > 0 ? "meydan" : g.cekim, t0: t0 + ((t1 - t0) * k) / parca, t1: t0 + ((t1 - t0) * (k + 1)) / parca });
+  // Cümleden çok çekim (g.ek): grup çekimlere eşit bölünür (çekim başına en az 0,9 sn).
+  let liste = [g.cekim, ...(g.ek ?? [])];
+  const sigan = Math.max(1, Math.floor((t1 - t0) / 0.9));
+  if (liste.length > sigan) { console.log(`UYARI: ${(t1 - t0).toFixed(1)} sn'ye ${liste.length} çekim sığmıyor: ${JSON.stringify(liste.slice(sigan))} atlandı`); liste = liste.slice(0, sigan); }
+  const top = Math.max(parca, liste.length);
+  let ilkK = 0;
+  for (let k = 0; k < top; k++) {
+    const j = Math.floor((k * liste.length) / top);
+    if (k > 0 && j !== Math.floor(((k - 1) * liste.length) / top)) ilkK = k;
+    const a0 = t0 + ((t1 - t0) * k) / top;
+    kesitler.push({ ...g, cekim: liste[j], parca: k - ilkK, icKesme: k > 0, g0: t0 + ((t1 - t0) * ilkK) / top, t0: a0, t1: t0 + ((t1 - t0) * (k + 1)) / top, ...(k > 0 ? { arayuz: k === ilkK ? false : g.arayuz } : {}) });
+  }
 });
 /** Yer başına hareket seçenekleri (ilk sıradaki doğal olanı: itme = kütüphane anahtar kareleri, yorunge = dönen kamera).
  *  bayrak (alçaktan yükselen açılış) ve zeplin2 sabit; anma çekimleri yalnız itme. */
@@ -435,7 +452,7 @@ const SECENEK = {
   siradaki: ["yorunge", "vinc", "drone"],
   yakamoz: ["yorunge", "drone", "tele"],
   zeplin: ["yorunge", "tele"],
-  isyeri: ["yorunge", "alcak", "yanKay", "whip", "vinc", "el"],
+  isyeri: ["yorunge", "yanKay", "whip", "vinc", "el"], // alcak yok: tabela altyazının arkasında, kare boş gök (25 Aralık)
 };
 /** Dönüştürmede anahtar kare yerine kullanılacak temel kadraj (meydanın varyantları bayrak tepesine bakıyor; uçuş 400 m'de). */
 const TEMEL = {
@@ -528,14 +545,23 @@ const ham = kesitler.map((k, i) => {
   }
   // Bölünen ayarlı çekimde parça başına kadraj (7 Kasım kod notu: 2. parçanın sabit 0,3 rad sapması temiz kadrajı
   // bozuyordu): {"yer": .., "aci": .., "parcalar": [{aci, uzak, yuk}, ...]} → k. parça (k ≥ 1) parcalar[k − 1] ile.
-  const pk = k.parca > 0 && k.cekim && typeof k.cekim === "object" ? k.cekim.parcalar?.[k.parca - 1] : null;
+  const pk = parcaAyari(k);
+  // Bölünen sakin çekimi aynı sakinde kalır (25 Aralık; önce "meydan"a düşüyordu, çoğu kez gönder kadrajın ortasında):
+  // öbür yandan ve biraz yakından; "parcalar" verilmişse onunla. Parçada "yer" ya da "kamera" varsa o çekim.
+  if (k.parca > 0 && sakinMi(k.cekim) && !(pk?.yer || pk?.kamera)) {
+    const ck = k.cekim, y = ck.yon ?? (v % 2 ? 1 : -1);
+    return yonet(parcaSaati(CEKIM({ ...ck, aci: (ck.aci ?? 0) + (k.parca % 2 ? 1.4 : -0.7) * y, uzak: (ck.uzak ?? 1) * (k.parca % 2 ? 0.8 : 1.15), yon: -y, ...pk, parcalar: undefined, hareket: undefined }, v, sure, k.arayuz), k), k, 0, i);
+  }
+  if (pk && (pk.yer || pk.kamera || pk.sakin)) return yonet(CEKIM({ ...pk, parcalar: undefined }, 0, sure, k.arayuz), k, 0, i);
   if (pk) return yonet(parcaSaati(Object.assign(CEKIM({ ...k.cekim, ...pk, parcalar: undefined, hareket: undefined }, v, sure, k.arayuz), { parcaKadraj: true }), k), k, 0, i);
   return yonet(parcaSaati(CEKIM(k.cekim, v, sure, k.arayuz), k), k, v, i);
 });
+/** Bölünen çekimin k. parçasının ayarı (hikâyede "parcalar"[k − 1]). */
+function parcaAyari(k) { return k.parca > 0 && k.cekim && typeof k.cekim === "object" ? k.cekim.parcalar?.[k.parca - 1] ?? null : null; }
 /** Bölünen olay çekiminde k. parça olayın akışını sürdürür (17 Kasım QC: her parça aynı anı baştan oynatıyordu: polis
  *  aracı aynı yolu iki kez gidiyordu). Parçanın saati, grubun başından geçen süre × sayfa hızı kadar ileri alınır. */
 function parcaSaati(shot, k) {
-  if (!(k.parca > 0) || !(shot.olayEvreAd || shot.aracAni)) return shot;
+  if (!(k.parca > 0) || !(shot.olayEvreAd || shot.aracAni || shot.sakinYorunge)) return shot;
   const hiz = Number(/hiz=([\d.]+)/.exec(shot.adres)?.[1] ?? 1) || 1, ofs = ((k.t0 - k.g0) * hiz) / 60; // dakika
   if (shot.aracAni?.oto) { shot.aracAni.ofs = ofs; return shot; } // kaydet.mjs aracın saatini sayfadan bulur, ofs ekler
   const q = /saat=(\d+):(\d+)(?::(\d+))?/.exec(shot.adres);
@@ -550,9 +576,13 @@ function yonet(shot, k, v, i) {
   shot.sure = +(k.t1 - k.t0 + X).toFixed(3);
   const bitir = (aile, ad) => { hs.onceki = aile; shot.hareketAd = ad; if (ad) hs.sayac[ad] = (hs.sayac[ad] ?? 0) + 1; return shot; };
   if (k.cekim === "kapanis") return bitir("kapanis", "itme");
-  if (shot.serbest) return bitir("sakin", "sakin");
+  if (shot.serbest) {
+    if (ck?.fov) shot.fov = ck.fov;
+    if (ck?.sarsinti != null) shot.sarsinti = ck.sarsinti;
+    return bitir("sakin", "sakin");
+  }
   if (shot.sabit) { canlandir(shot, shot.ayarli ? k.parca : v); return bitir(shot.sabit, shot.sabit === "alcak" ? "alcak" : "sabit"); }
-  let zorla = k.parca === 0 ? ck?.hareket : null;
+  let zorla = k.parca === 0 ? ck?.hareket : parcaAyari(k)?.hareket; // parçanın kendi hareketi (25 Aralık: yok sayılıyordu)
   if (zorla && !HAREKETLER.includes(zorla)) { console.log(`UYARI: bilinmeyen hareket "${zorla}" (${HAREKETLER.join(", ")}): yok sayıldı`); zorla = null; }
   // Aynı hareketi hikâyede çok kez zorlamak videoyu tekdüzeleştirir (17 Kasım: 5 çekime "yorunge" verilmişti).
   if (zorla && (hs.zorla[zorla] = (hs.zorla[zorla] ?? 0) + 1) === 3) console.log(`UYARI: "hareket": "${zorla}" hikâyede 3. kez verildi: hareketi yalnız kusuru gidermek için ver, gerisini otomatiğe bırak (aynı hareket en çok 2 kez)`);
@@ -611,7 +641,7 @@ function gecisSec(k, shot) {
   if (shot.hareketAd === "whip") return "kaydir";
   if (efs.includes("carpisma") || efs.includes("gok")) return "flas";
   if (k.cekim === "kapanis") return "solma";
-  if (k.parca > 0) return "kesme";
+  if (k.icKesme) return "kesme";
   if (shot.hareketAd === "drone") return "yakinlas";
   return ++hs.grup % 3 === 0 ? "solma" : "kesme";
 }
@@ -773,12 +803,13 @@ function CEKIM0(ad, v, sure, arayuz) {
   const a = `saat=${!arayuz && vapurlu ? vapurSaati : saat}&hiz=4`;
   if (ad && typeof ad === "object" && ad.kamera) {
     const [p0, p1 = p0] = ad.kamera;
-    return { adres: a, kamera: [[0, ...p0], [sure, ...p1]], ayarli: true, ...(arayuz ? { arayuz: true } : {}) };
+    // "bul": "ad" → ham kamerayla o sakin (iç mekânı açılır, yalnız onun etiketi görünür).
+    return { adres: ad.bul ? `${a}&bul=${encodeURIComponent(ad.bul)}` : a, kamera: [[0, ...p0], [sure, ...p1]], ayarli: true, ...(ad.bul ? { bul: true, isinma: 60 } : {}), ...(arayuz ? { arayuz: true } : {}) };
   }
   // Sakin: site onu bulup izler (evdeyse evinin içi açılır); dışarıdaysa kamera onun çevresinde döner (sakinYorunge).
   // Kart gizli: telefon düzeninde altyazının üstüne biner. Üstte ayrıca "@ad" yazısı YOK (6 Kasım): sitenin pembe ad
   // etiketi sakinin başında zaten görünüyor, ikisi üst üste binip ad iki kez okunuyordu.
-  if (sakinMi(ad)) return { adres: `${a}&bul=${encodeURIComponent(ad.sakin)}`, serbest: true, isinma: 60, sakinYorunge: { yon: ad.yon ?? (v % 2 ? -1 : 1) } };
+  if (sakinMi(ad)) return { adres: `${a}&bul=${encodeURIComponent(ad.sakin)}`, serbest: true, isinma: 60, sakinYorunge: { yon: ad.yon ?? (v % 2 ? -1 : 1), ...Object.fromEntries(["aci", "uzak", "yuk", "etiketler"].filter((q) => ad[q] != null).map((q) => [q, ad[q]])) } };
   const yor = (hedef, r, h, a0, a1, bak = 2) => ({ adres: a, yorunge: { hedef, r, h, a0, a1, bak } });
   const L = {
     // Açılış: meydan gönderi (0, -25.5; bayrak ~12 m, doğuya uzanır, geniş yüzü güneye) alttan, gökyüzü önünde; kamera

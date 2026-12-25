@@ -68,6 +68,7 @@ export class NameTags {
     const P = people.positions;
     for (let i = 0; i < residents.length; i++) {
       if (!people.visible[i] || i === hide) continue;
+      if (globalThis.__etiketYalniz && i !== selected) continue; // video: sakin çekiminde yalnız o sakinin etiketi (25 Aralık)
       const dx = P[i * 3] - cx, dy = P[i * 3 + 1] - cy, dz = P[i * 3 + 2] - cz;
       const d = dx * dx + dy * dy + dz * dz;
       if (d < 70 * 70) near.push([d, i]);

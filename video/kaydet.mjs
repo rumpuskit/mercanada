@@ -31,8 +31,10 @@
 // yarı boyutta, iki kat piksel yoğunluğuyla çizilir: arayüz (kart, üst bilgi) videoda okunur boyutta görünür.
 import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { seslendir } from "./seslendir.mjs";
+import { KADRAJ } from "./kadraj.mjs";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 
 const args = process.argv.slice(2);
@@ -158,23 +160,34 @@ function HAREKET({ h, sure, olayBek }) {
     return { building: b, door: [b.x + o * Math.sin(b.rot ?? 0), b.z + o * Math.cos(b.rot ?? 0)] };
   };
   const MEYDAN = [0, -12];
+  const gyKapi = (d) => yerY(d[0], d[1]);
   const nokta = (xz, yk) => [xz[0], yerY(xz[0], xz[1]) + yk, xz[1]];
-  let Tn = null, oneri = null, pay = 1.2, hareketli = null, yOfs = h.bak ?? 0, tur = h.tur, dMin = 0, tam = false, dTaban = 0;
+  let Tn = null, oneri = null, pay = 1.2, hareketli = null, yOfs = h.bak ?? 0, tur = h.tur, dMin = 0, tam = false, dTaban = 0, bina = null;
+  const elle = !!h.aciSabit, isyeri = typeof h.hedef === "string" && h.hedef.startsWith("isyeri:");
+  if (isyeri) h = { ...h, aciSabit: true }; // hareket, aramanın bulduğu temiz kadrajın içinde kalır
   const hd = h.hedef;
   if (Array.isArray(hd)) Tn = hd.length === 3 ? [...hd] : nokta(hd, h.bak ?? 2);
   else if (hd === "meydan") Tn = nokta(MEYDAN, h.bak ?? 2);
   else if (hd === "iskele") Tn = nokta([0, W.ferryPier.z0 + 14], h.bak ?? 2);
-  else if (hd === "fener") Tn = nokta([W.fener.x, W.fener.z], h.bak ?? 4);
+  else if (hd === "fener") { Tn = nokta([W.fener.x, W.fener.z], Math.max(8, h.bak ?? 8)); pay = 7; } // kulenin kendisi engel sayılmaz
   else if (hd === "siradaki") Tn = nokta(W.nextStage?.at ?? MEYDAN, h.bak ?? 2);
   else if (hd?.startsWith?.("isyeri:")) {
     const w = isyeriBul(hd);
     if (w) {
       Tn = nokta(w.door, h.bak ?? 3);
-      if (w.building) { oneri = Math.atan2(w.door[0] - w.building.x, w.door[1] - w.building.z); dMin = (h.aciSabit ? 1.7 : 1.2) * Math.max(w.building.w, w.building.d); } // 1,7: eski yörüngeyle aynı (elle kadraj)
+      // Açık hava iş yerinin (tersane, liman) kendi yapısı varsa kadraj onu gösterir.
+      bina = w.building ?? W.buildings.filter((b) => b.kind === hd.split(":")[1] && Math.hypot(b.x - w.door[0], b.z - w.door[1]) < 45)[0] ?? null;
+      if (bina && !w.building) { oneri = bina.rot ?? 0; dMin = 1.3 * Math.max(bina.w, bina.d); Tn = [bina.x + Math.sin(oneri) * bina.d / 2, yerY(bina.x, bina.z) + 4, bina.z + Math.cos(oneri) * bina.d / 2]; }
+      else if (bina) {
+        oneri = Math.atan2(w.door[0] - bina.x, w.door[1] - bina.z);
+        dMin = 1.3 * Math.max(bina.w, bina.d); // yalnız başlangıç: uzaklığı kadraj araması seçer
+        Tn[1] = gyKapi(w.door) + Math.min(9, Math.max(h.bak ?? 3, (bina.floors ?? 1) * 3.2 * 0.4)); // yüksek binada bakış yukarı
+      }
     }
     else { uyar(`${hd} bulunamadı: meydan`); Tn = nokta(MEYDAN, 2); }
   } else if (hd === "zeplin") {
     hareketli = () => (A.zeplin?.pose?.visible ? A.zeplin.pose : null);
+    oneri = A.zeplin?.pose?.heading ?? null; // açı zeplinin yönüne göre (25 Aralık: tele çekimde burnu/kuyruğu görünüyordu)
   } else if (hd?.startsWith?.("olay")) {
     const arac = hd.startsWith("olay-arac:") ? hd.slice(10) : null;
     const odak = O?.plan ? O.odak : null;
@@ -233,7 +246,9 @@ function HAREKET({ h, sure, olayBek }) {
   // --- temel kadraj ve hareketler ---
   const gyT = () => yerY(Tn[0], Tn[2]);
   // Hb: bakılan noktaya göre yükseklik (anahtar kareden dönüştürülen kadraj).
-  const D = Math.max(3, dMin, h.D ?? 30), H = h.H ?? (h.Hb != null ? Tn[1] + h.Hb - gyT() : 10), egim = Math.max(0.03, H / D);
+  const D0 = Math.max(3, dMin, h.D ?? 30), H0 = h.H ?? (h.Hb != null ? Tn[1] + h.Hb - gyT() : 10);
+  let D = D0, H = H0, egim = Math.max(0.03, H / D);
+  const olcekle = (kD, kH) => { D = D0 * kD; H = H0 * kH; egim = Math.max(0.03, H / D); };
   // Hedeften a açısında, d uzakta, yan kadar yana, hh yükseklikte nokta (yerden: kamera zeminine göre).
   const at = (a, d0, hh, yan = 0, yerden = false) => {
     const d = Math.max(d0, dTaban), sx = Math.sin(a), cz = Math.cos(a), x = Tn[0] + sx * d + cz * yan, z = Tn[2] + cz * d - sx * yan, gy = yerY(x, z);
@@ -246,6 +261,7 @@ function HAREKET({ h, sure, olayBek }) {
   const ol = (hareketli && O?.cekimOlcek) || 1, klo = (v, a, b) => kl(v, a * ol, b * ol);
   const M = {
     vinc: () => {
+      if (h.aciSabit) return { e: ease3, cam: (a, u) => at(a + s * 0.12 * (u - 0.5), D, H * lerp(0.6, 1.25, u)), bak: T };
       const d0 = klo(D * 0.45, 7, 22), h1 = klo(Math.max(D, 20) * 0.75, 15, 38), d1 = Math.max(d0 * 1.5, h1 * 1.1);
       return { e: ease3, cam: (a, u) => at(a + s * 0.18 * u, lerp(d0, d1, u), lerp(1.8, h1, u)), bak: (a, u) => [Tn[0], Tn[1] + (1 - u) * 1.5, Tn[2]] };
     },
@@ -289,7 +305,8 @@ function HAREKET({ h, sure, olayBek }) {
       const dd = (u) => (s > 0 ? lerp(d0, d1, u) : lerp(d1, d0, u));
       return { e: ease3, cam: (a, u) => { const d = dd(u); return at(a, d, klo(d * egim, 1.6, 40)); }, bak: T, fov: (u) => (2 * Math.atan(k / dd(u))) / R };
     },
-    yorunge: () => ({ e: ease, cam: (a, u) => at(a + s * 0.75 * u, D * (1 - 0.12 * u), H * (1 - 0.12 * u)), bak: T }),
+    // Elle kadraj ve iş yerinde: sabit uzaklıkta küçük yay (17 Kasım: yörünge hedefe yaklaşmaz).
+    yorunge: () => (h.aciSabit ? { e: ease, cam: (a, u) => at(a + s * 0.4 * (u - 0.5), D, H), bak: T } : { e: ease, cam: (a, u) => at(a + s * 0.75 * u, D * (1 - 0.12 * u), H * (1 - 0.12 * u)), bak: T }),
     itme: () => ({ e: ease, cam: (a, u) => at(a + s * 0.1 * u, D * (1 - 0.2 * u), H * (1 - 0.2 * u)), bak: T }),
     drone: () => {
       const L = kl(sure * 70, 120, 220), dE = kl(D * 0.5, 18, 40), hE = kl(dE * egim, 8, 20);
@@ -328,7 +345,7 @@ function HAREKET({ h, sure, olayBek }) {
   };
   if (!M[tur]) { uyar(`bilinmeyen hareket "${tur}": yorunge`); tur = "yorunge"; }
   if ((tur === "takip" || tur === "yanTakip") && !hareketli) { uyar(`${tur} yalnız olay aracında ("olay-arac:<ad>"): el`); tur = "el"; }
-  const m = M[tur]();
+  let m = M[tur]();
   // --- engelsiz açı ---
   // Ağaç tacı: sitenin engel ışını tacı görmez (malzeme saydam işaretli); world.trees'ten silindir yaklaşığı.
   const agacta = (b, c) => {
@@ -357,22 +374,56 @@ function HAREKET({ h, sure, olayBek }) {
       return A.engel(c[0], c[1], c[2], p[0], p[1], p[2]) > 3.5;
     });
   };
+  const olayBina = O?.bina && typeof hd === "string" && hd.startsWith("olay") ? W.buildings.find((b) => b === O.bina || (Math.abs(b.x - O.bina.x) < 0.5 && Math.abs(b.z - O.bina.z) < 0.5)) ?? null : null;
   let a = (oneri ?? 0) + (h.a ?? (oneri == null ? 0.6 : 0));
   if (!m.arac && !(hareketli && tur === "tele")) {
     // Hareketli hedefte (park etmiş çekici, zeplin) arama hedefin şu anki yerine göre.
+    const K = globalThis.__kadraj;
+    // Bir adayın baş/orta/son karesinin en kötüsü (whip'in başındaki dönüş sayılmaz).
+    const olc = (aa, o = {}) => [0, 0.5, 1].map((r) => {
+      const u = (m.e ?? ease)(r), t = r * sure, c = m.cam(aa, u, t), fv = m.fov ? m.fov(u) : h.fov ?? 40;
+      return K.puan(c, tur === "whip" ? Tn : m.bak(aa, u, t, c), fv, o);
+    }).reduce((x, y) => (y.p < x.p ? y : x));
     if (m.kur) m.kur(a);
-    else if (!h.aciSabit) {
+    else if (isyeri) {
+      // İş yeri (25 Aralık): açı, uzaklık ve yükseklik birlikte aranır; en iyi birkaç aday sahnenin gerçek ışınlarıyla doğrulanır.
+      const kotu = elle && K.neden(olc(a, { bina }), bina), w = elle ? (kotu ? 0.6 : 1.5) : 1, aday = [];
+      for (const da of [0, 0.2, -0.2, 0.4, -0.4, 0.65, -0.65, 0.9, -0.9, 1.2, -1.2, ...(kotu ? [1.6, -1.6, 2, -2, 2.5, -2.5] : [])]) for (const kD of [0.6, 0.78, 1, 1.3, 1.7, 2.3]) for (const kH of [1, 0.55, 1.6, 2.4, 3.4]) {
+        olcekle(kD, kH);
+        if (H / D > 1.15) continue;
+        m = M[tur]();
+        const q = olc(a + da, { bina });
+        aday.push({ da, kD, kH, n: q.p - w * (0.28 * Math.abs(da) + 0.14 * Math.abs(Math.log(kD)) + 0.08 * Math.abs(Math.log(kH))) });
+      }
+      aday.sort((x, y) => y.n - x.n);
+      let en = null;
+      // Binasız yerde (tersane, liman) yapılar kutularda yok: en iyi aday yerine açıca farklı adaylar ışınlanır.
+      const sec = bina ? aday.slice(0, 5) : aday.filter((x, i) => aday.findIndex((y) => y.da === x.da) === i).slice(0, 7);
+      for (const x of sec) {
+        olcekle(x.kD, x.kH); m = M[tur]();
+        const q = olc(a + x.da, { bina, gercek: true }), n = q.p + (x.n - 0) * 0.5;
+        if (!en || n > en.n) en = { ...x, n, q };
+        if (q.p > (bina ? 1.5 : 0.85)) break;
+      }
+      olcekle(en.kD, en.kH); m = M[tur](); a += en.da;
+      const ned = K.neden(en.q, bina);
+      if (ned) uyar(`${hd}: temiz kadraj bulunamadı (${ned}); başka yer ya da sakin çekimi kullan`);
+      else if (elle && (Math.abs(en.da) > 0.25 || Math.abs(Math.log(en.kD)) > 0.3 || Math.abs(Math.log(en.kH)) > 0.6))
+        (globalThis.__bilgi ??= []).push(`${hd}: verilen kadraj kapalıydı, düzeltildi (aci ${en.da >= 0 ? "+" : ""}${en.da}, uzak ×${en.kD}, yuk ×${en.kH})`);
+    } else if (!h.aciSabit) {
       // Açı (ve tele'de yükseklik) adayları sırayla; ilk tam temiz olan seçilir, yoksa en çok örneği temiz olan.
       const OFS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, Math.PI];
       let en = null;
       ara: for (const y of m.yukler ?? [1]) for (const d of OFS) {
         yk = y;
         const n = [0, 0.5, 1].filter((u) => temizMi(m.cam(a + d, u, u * sure))).length;
-        if (!en || n > en.n) en = { n, d, y };
-        if (n === 3) break ara;
+        // Hedefi görmek yetmez (25 Aralık): kadrajın yarısı duvar/çatı olmasın, gönder ortaya gelmesin.
+        const q = olc(a + d, { bina: olayBina }), iyi = q.yakin < 0.2 && q.bayrak < 0.25, puan = n + Math.min(1, q.p) * 1.2;
+        if (!en || puan > en.puan) en = { n, d, y, puan, yakin: q.yakin };
+        if (n === 3 && iyi) break ara;
       }
       a += en.d; yk = en.y;
-      if (en.n < 2) uyar(`${tur}: engelsiz açı bulunamadı (kamera engelin önüne alınır)`);
+      if (en.n < 2 && (en.yakin > 0.35 || en.n === 0 && hd !== "fener")) uyar(`${tur}: engelsiz açı bulunamadı (kamera engelin önüne alınır)`);
     }
   }
   // --- her kare ---
@@ -483,7 +534,63 @@ function SARMA({ fov, sarsinti, tohum, bulanik }) {
   };
 }
 
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+/** Sakin o dakikada görünmüyorsa (vapurda, iç mekânı açılmayan yerde) çekim saati en yakın görünür âna kayar (±40 dk;
+ *  25 Aralık: bu çekimler her seferinde elle başka saate alınıyordu). Bulunamazsa sakinin günü yazılır. */
+async function sakinSaati(page, shot, no) {
+  const durum = () => page.evaluate(() => {
+    const A = globalThis.__ada, P = A.people, i = A.follower?.target?.i;
+    if (i == null) return "bulunamadi";
+    if (P.poses[i].indoor) return "ic";
+    if (!P.visible[i] || P.poses[i].inVehicle) return "yok";
+    const x = P.positions[i * 3], z = P.positions[i * 3 + 2];
+    return A.world.buildings.some((b) => { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) < b.w / 2 - 0.2 && Math.abs(dx * s + dz * c) < b.d / 2 - 0.2; }) ? "yok" : "dis";
+  });
+  const git = async (dk, kare) => {
+    await page.evaluate((ofs) => globalThis.__saatBasaAl?.(ofs), kare / 30 - (dk * 60) / hiz);
+    for (let k = 0; k < kare; k++) await page.evaluate(() => window.__step(1000 / 30));
+  };
+  const hiz = Number(/hiz=([\d.]+)/.exec(shot.adres)?.[1] ?? 1) || 1, isinma = shot.isinma ?? 20;
+  let d = await durum();
+  if (d === "bulunamadi") return console.log(`  UYARI çekim ${no}: sakin sitede bulunamadı (adı yanlış ya da gizli): çekimi değiştir.`);
+  if (d !== "yok") return;
+  for (const dk of [-3, 3, -6, 6, -10, 10, -15, 15, -20, 20, -30, 30, -40, 40]) {
+    await git(dk, 12);
+    if ((await durum()) === "yok") continue;
+    await git(dk, isinma);
+    if ((await durum()) !== "yok") return console.log(`  çekim ${no}: sakin verilen saatte görünmüyordu, çekim ${dk > 0 ? "+" : ""}${dk} dk kaydırıldı`);
+  }
+  await git(0, isinma);
+  const gun = await page.evaluate(() => { const A = globalThis.__ada, f = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.floor(m) % 60).padStart(2, "0")}`; return A.people.plans[A.follower.target.i].map((s) => `${f(s.bas)} ${s.ne}`).join(", "); });
+  console.log(`  çekim ${no}: ±40 dk içinde görünür an yok. Sakinin günü: ${gun}`);
+}
+/** Sayfayı açar; ağ takılırsa bir kez daha dener (12 Aralık: önizlemede çekim 10 zaman aşımıyla düştü). */
+async function ac(page, url) {
+  for (let k = 0; ; k++) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => globalThis.__ada?.ui, null, { timeout: 120000 });
+      return;
+    } catch (e) { if (k >= 1) throw e; console.log(`  sayfa açılamadı (${e.message.split("\n")[0]}), yeniden deneniyor`); }
+  }
+}
+/** Google yazı tipi önbelleği (cikti/yazi-tipi): ağ yokken sayfa 30 sn bekleyip her çekimi düşürüyordu (9 Aralık). Ağ
+ *  varsa yanıt saklanır; 6 sn'de gelmezse saklanan kullanılır, o da yoksa sayfa sistem yazı tipiyle açılır. */
+async function yaziTipi(page) {
+  const dizin = resolve("cikti/yazi-tipi");
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, async (route) => {
+    const yol = `${dizin}/${createHash("sha256").update(route.request().url()).digest("hex").slice(0, 20)}`;
+    const sakli = () => (existsSync(yol) && existsSync(yol + ".tur") ? { status: 200, contentType: readFileSync(yol + ".tur", "utf8"), headers: { "access-control-allow-origin": "*" }, body: readFileSync(yol) } : null);
+    try {
+      const s0 = sakli();
+      if (s0) return await route.fulfill(s0);
+      const r = await route.fetch({ timeout: 6000 });
+      if (r.ok()) { mkdirSync(dizin, { recursive: true }); writeFileSync(yol, await r.body()); writeFileSync(yol + ".tur", r.headers()["content-type"] ?? "application/octet-stream"); }
+      await route.fulfill({ response: r });
+    } catch { await route.abort().catch(() => {}); }
+  });
+}
+
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] });
 const parts = [];
 for (const [ci, shot] of S.cekimler.entries()) {
   const path = `${out}/cekim${ci + 1}.mp4`;
@@ -492,8 +599,15 @@ for (const [ci, shot] of S.cekimler.entries()) {
   const page = await browser.newPage({ viewport: { width: (S.w ?? 1080) / olcek, height: (S.h ?? 1920) / olcek }, deviceScaleFactor: scale * olcek });
   page.on("pageerror", (e) => console.log("  sayfa hatası:", e.message));
   await page.addInitScript(CLOCK);
-  await page.goto(`${base}?denetle&${shot.adres}`);
-  await page.waitForFunction(() => globalThis.__ada?.ui, null, { timeout: 120000 });
+  await yaziTipi(page);
+  await ac(page, `${base}?denetle&${shot.adres}`);
+  await page.evaluate(KADRAJ);
+  // İş yeri yörüngesi de hareket yolundan kurulur: kadraj araması orada (25 Aralık).
+  if (typeof shot.yorunge?.hedef === "string" && shot.yorunge.hedef.startsWith("isyeri:")) {
+    const y = shot.yorunge;
+    shot.hareket = { tur: "yorunge", hedef: y.hedef, a: (y.a0 + y.a1) / 2, D: y.r, H: y.h, bak: y.bak, yon: Math.sign(y.a1 - y.a0) || 1, ...(shot.ayarli ? { aciSabit: true } : {}) };
+    delete shot.yorunge;
+  }
   if (shot.aracAni) {
     // Olay aracı takibi: aracın yolda olduğu aralık sayfadan (__ada.olay.zaman[ad].yol, dakika). Otomatik saatte çekim
     // varıştan ~20 sn önceye alınır (sayfa o saatle yeniden açılır); elle saatte yalnız denetlenir.
@@ -510,19 +624,20 @@ for (const [ci, shot] of S.cekimler.entries()) {
       if (m0 == null || Math.abs(m - m0) > 0.02) {
         shot.adres = shot.adres.replace(/saat=[^&]*/, "saat=" + yaz(m));
         console.log(`  çekim ${ci + 1}: ${shot.aracAni.ad} ${yaz(t0)}–${yaz(t1)} ${yk ? "yüklüyor" : "yolda"} → çekim saati ${yaz(m)}`);
-        await page.goto(`${base}?denetle&${shot.adres}`);
-        await page.waitForFunction(() => globalThis.__ada?.ui, null, { timeout: 120000 });
+        await ac(page, `${base}?denetle&${shot.adres}`);
+        await page.evaluate(KADRAJ);
       }
     } else if (m0 != null && (m0 < z.yol[0] || m0 > z.yol[1]) && !(z.park && m0 >= z.park[0] && m0 <= z.park[1]))
       console.log(`  UYARI çekim ${ci + 1}: ${shot.aracAni.ad} ${yaz(m0)}'te yolda değil (yol ${yaz(z.yol[0])}–${yaz(z.yol[1])}${z.donus ? `, dönüş ${yaz(z.donus[0])}–${yaz(z.donus[1])}` : ""})`);
   }
   await page.addStyleTag({ content: CSS + (S.css ?? "") });
-  await page.evaluate(async ({ yazilar, arayuz, kart, olcek, etiketsiz }) => {
+  await page.evaluate(async ({ yazilar, arayuz, kart, olcek, etiketsiz, bul }) => {
     await document.fonts.ready;
     if (etiketsiz) globalThis.__etiketsiz = true;
     document.documentElement.style.setProperty("--k", String(1 / olcek));
     if (arayuz) document.body.classList.add("arayuz");
     if (kart) document.body.classList.add("kart");
+    if (bul) globalThis.__isaretsiz = globalThis.__etiketYalniz = true;
     const box = document.createElement("div");
     box.id = "kayit";
     for (const y of yazilar ?? []) {
@@ -540,7 +655,7 @@ for (const [ci, shot] of S.cekimler.entries()) {
     // Altyazı bandı (top 1215 px, en çok iki satır): sitenin ad etiketleri bu banda konmaz (nametags.js).
     globalThis.__altyaziBandi = [1195 / 1920, 1400 / 1920];
     document.body.append(box);
-  }, { yazilar: shot.yazilar, arayuz: shot.arayuz, kart: shot.kart, olcek, etiketsiz: !!shot.etiketsiz });
+  }, { yazilar: shot.yazilar, arayuz: shot.arayuz, kart: shot.kart, olcek, etiketsiz: !!shot.etiketsiz, bul: !!shot.bul });
   // Dokular ve ilk kareler otursun, sonra sanal saate geç.
   await page.waitForTimeout(2500);
   await page.evaluate(() => window.__manual());
@@ -550,6 +665,7 @@ for (const [ci, shot] of S.cekimler.entries()) {
   if (shot.hazirlik) await page.evaluate(shot.hazirlik);
   // Isınma: benzetim birkaç saniye ilerlesin (yürüyüşler, araçlar yerleşsin).
   for (let k = 0; k < (shot.isinma ?? 20); k++) await page.evaluate(() => window.__step(1000 / 30));
+  if (shot.sakinYorunge) await sakinSaati(page, shot, ci + 1);
   const santiyeGoster = shot.yorunge?.hedef === "siradaki" || shot.hareket?.hedef === "siradaki";
   // Hareket kurulamazsa (sayfa API'si eksik vb.) çekim düşmez: meydanın geniş açısına yavaş yörünge (UYARI).
   if (shot.hareket) await page.evaluate(HAREKET, { h: shot.hareket, sure: shot.sure, olayBek: shot.olayBek ?? null }).catch(async (e) => {
@@ -562,17 +678,20 @@ for (const [ci, shot] of S.cekimler.entries()) {
       // Sakin çekimi (bul=@ad, 6 Kasım): site sakini bulup izler; sakin dışarıdaysa kamera onun çevresinde yavaşça
       // döner ve biraz yaklaşır (bankta oturan sakinde görüntü donuk kalıyordu, sakin kadrajın kenarındaydı). Evde/
       // işteyse (iç mekân) kamerayı site yönetir.
-      const P = A.people, ease = (u) => u * u * (3 - 2 * u), st = {};
+      const P = A.people, ease = (u) => u * u * (3 - 2 * u), st = {}, ayar = { aci: 0, uzak: 1, yuk: 1, ...sakinYorunge };
       globalThis.__isaretsiz = true; // seçim iğnesi ad etiketinin önüne binmesin
+      // Yalnız bu sakinin etiketi (25 Aralık: yoldan geçenlerin, sınıftaki başka öğretmenin adı kadraja giriyordu).
+      globalThis.__etiketYalniz = !ayar.etiketler;
       globalThis.__yonetmen = (dt) => {
         const i = A.follower?.target?.i;
         const u0 = ease(Math.min(1, (globalThis.__shotT ?? 0) / sure));
         // Görünmeyen sakin: vapurda/araçta ya da iç mekânı açılmayan bir binanın içinde (7 Kasım: iş yerinde oturan
         // sakinde yörünge kamerası binanın duvarına girdi, karede yalnız halka ve düz yüzey vardı).
-        const binada = (px, pz) => A.world.buildings.some((b) => {
+        const binaIci = (b, px, pz, m) => {
           const c = Math.cos(b.rot), sn = Math.sin(b.rot), lx = (px - b.x) * c - (pz - b.z) * sn, lz = (px - b.x) * sn + (pz - b.z) * c;
-          return Math.abs(lx) < b.w / 2 - 0.2 && Math.abs(lz) < b.d / 2 - 0.2;
-        });
+          return Math.abs(lx) < b.w / 2 + m && Math.abs(lz) < b.d / 2 + m;
+        };
+        const binada = (px, pz) => A.world.buildings.some((b) => binaIci(b, px, pz, -0.2));
         const tasitta = i != null && !P.poses[i].indoor && (!P.visible[i] || P.poses[i].inVehicle || binada(P.positions[i * 3], P.positions[i * 3 + 2]));
         if (i != null && (P.poses[i].indoor || tasitta)) {
           // İç mekân (evin/iş yerinin içi açık, kamerayı site koyar): o kadraj hedef çevresinde hafifçe döner ve
@@ -581,8 +700,34 @@ for (const [ci, shot] of S.cekimler.entries()) {
           // onunla birlikte kayar.
           const c = A.camera.position, t = A.controls.target, [fx, fz] = P.focusPoint?.(i) ?? [t.x, t.z];
           if (!st.ic || st.ic.tasitta !== tasitta) {
-            st.ic = { ox: c.x - t.x, oy: c.y - t.y, oz: c.z - t.z, tx: t.x, ty: t.y, tz: t.z, fx0: fx, fz0: fz, fx, fz, tasitta };
-            if (tasitta) {
+            // Hikâyenin kadraj ayarı (aci, uzak, yuk) iç mekânda da geçerli.
+            const x0 = c.x - t.x, z0 = c.z - t.z, L0 = Math.hypot(x0, c.y - t.y, z0) || 1;
+            // Site bütün katı gösterecek kadar uzakta durur (50 m: sakin birkaç piksel, etiketi kapalı): içeride en çok 28 m.
+            const ku = (tasitta ? 1 : Math.min(0.62, 28 / L0)) * Math.min(1.8, Math.max(0.55, ayar.uzak));
+            let ek = 0;
+            if (!tasitta) {
+              // Arkadaki gönder (okul bahçesi, muhtarlık) kadraja girmesin: en az dönen temiz yön.
+              let en = null;
+              for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.2, -2.2, Math.PI]) {
+                const n = Math.max(...[0, 0.26 * (sakinYorunge.yon ?? 1)].map((q) => { const e = ayar.aci + da + q; return globalThis.__kadraj.puan([t.x + (x0 * Math.cos(e) + z0 * Math.sin(e)) * ku, t.y + (c.y - t.y) * ku * ayar.yuk, t.z + (z0 * Math.cos(e) - x0 * Math.sin(e)) * ku], [t.x, t.y, t.z], 40).bayrak; })) + Math.abs(da) * 0.06;
+                if (!en || n < en.n) en = { n, da };
+              }
+              ek = en.da;
+            }
+            const ca = Math.cos(ayar.aci + ek), sa = Math.sin(ayar.aci + ek);
+            st.ic = { ox: (x0 * ca + z0 * sa) * ku, oy: (c.y - t.y) * ku * ayar.yuk, oz: (z0 * ca - x0 * sa) * ku, tx: t.x, ty: t.y, tz: t.z, fx0: fx, fz0: fz, fx, fz, tasitta };
+            const ev = tasitta && !P.poses[i].inVehicle ? A.world.buildings.find((b) => { const q = Math.hypot(b.x - fx, b.z - fz); return q < Math.hypot(b.w, b.d) / 2 + 6 && (binaIci(b, fx, fz, 0) || binaIci(b, fx, fz, 4)); }) : null;
+            if (ev) {
+              // İç mekânı açılmayan iş yerinde (25 Aralık: hastanenin çatısında minik halka görünüyordu): binanın ön cephesi.
+              globalThis.__sakinYok = true; globalThis.__isaretsiz = "hepsi";
+              const yb = A.world.groundY(ev.x, ev.z), on = [ev.x + Math.sin(ev.rot) * (ev.d / 2 + 0.3), Math.max(0, yb) + Math.min(8, Math.max(3, ev.floors * 1.3)), ev.z + Math.cos(ev.rot) * (ev.d / 2 + 0.3)];
+              let en = null;
+              for (const da of [0.25, -0.25, 0.55, -0.55, 0.9, -0.9]) for (const D of [1.4, 1.9, 2.5, 3.2]) for (const e of [0.18, 0.4, 0.7]) {
+                const d = D * Math.max(ev.w, ev.d), c = [on[0] + Math.sin(ev.rot + da) * d, on[1] + d * e, on[2] + Math.cos(ev.rot + da) * d], q = globalThis.__kadraj.puan(c, on, 40, { bina: ev }), n = q.p - Math.abs(da) * 0.2 - Math.abs(Math.log(D / 1.9)) * 0.15 - e * 0.1;
+                if (!en || n > en.n) en = { n, c };
+              }
+              Object.assign(st.ic, { ox: en.c[0] - on[0], oy: en.c[1] - on[1], oz: en.c[2] - on[2], tx: on[0], ty: on[1], tz: on[2] });
+            } else if (tasitta) {
               globalThis.__sakinYok = true;
               // Vapurda/araçta (görünmüyor): site kamerayı vapurun çatısına yapıştırıyordu (6 Kasım, Driftwood).
               // Taşıtın tamamı görünsün: en az 36 m uzak, 14 m yüksek.
@@ -606,16 +751,32 @@ for (const [ci, shot] of S.cekimler.entries()) {
         const x = P.positions[i * 3], y = P.positions[i * 3 + 1], z = P.positions[i * 3 + 2];
         if (st.a == null) {
           const dx = A.camera.position.x - x, dz = A.camera.position.z - z;
-          Object.assign(st, { a: Math.atan2(dx, dz), D: Math.min(11, Math.max(7, Math.hypot(dx, dz))),
-            H: Math.min(4.5, Math.max(2.6, A.camera.position.y - y)), x, y, z, yon: sakinYorunge.yon ?? 1 });
+          Object.assign(st, { a: Math.atan2(dx, dz) + ayar.aci, D: Math.min(11, Math.max(7, Math.hypot(dx, dz))) * ayar.uzak,
+            H: Math.min(4.5, Math.max(2.6, A.camera.position.y - y)) * ayar.yuk, x, y, z, yon: sakinYorunge.yon ?? 1 });
           // Engelsiz açı ara (tente, şemsiye, ağaç, duvar): önce sitenin açısı, sonra çevresi; alçakta (tentenin altı) da
           // dene. Bulunamazsa her karede kamera engelin önüne yaklaşır (aşağıda).
           if (A.engel) {
             const ac = (da, H) => { const aa = st.a + da; return [x + Math.sin(aa) * st.D, y + H, z + Math.cos(aa) * st.D]; };
             const temiz = (da, H) => { const c = ac(da, H), L = Math.hypot(c[0] - x, c[1] - y - 1.1, c[2] - z); return A.engel(x, y + 1.1, z, ...c) >= L; };
-            ara: for (const H of [st.H, 1.7]) for (const da of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7, Math.PI]) {
-              if (temiz(da, H) && temiz(da + st.yon * 0.55, H)) { st.a += da; st.H = H; break ara; }
+            // Başka bir sakin kameranın dibinde ya da tam önünde durmasın; taç, duvar ve gönder kadrajı kapatmasın (25 Aralık).
+            const K = globalThis.__kadraj, kisi = (c) => {
+              for (let j = 0; j < P.n; j++) {
+                if (j === i || !P.visible[j]) continue;
+                const px = P.positions[j * 3] - x, pz = P.positions[j * 3 + 2] - z, vx = c[0] - x, vz = c[2] - z, L2 = vx * vx + vz * vz;
+                const u = (px * vx + pz * vz) / L2;
+                if (u > 0.25 && u < 1.25 && Math.abs(px * vz - pz * vx) / Math.sqrt(L2) < 0.7 && (u > 0.8 || Math.abs(P.positions[j * 3 + 1] - y) < 1)) return true;
+              }
+              return false;
+            };
+            let en = null;
+            ara: for (const H of [st.H, 1.7, st.H * 1.6]) for (const da of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7, Math.PI]) {
+              const uc = [da, da + st.yon * 0.55].map((q) => ac(q, H));
+              if (!temiz(da, H) || !temiz(da + st.yon * 0.55, H)) continue;
+              const q = uc.map((c) => K.puan(c, [x, y + 1.1, z], 40)), n = Math.max(...q.map((v) => v.yakin)) + Math.max(...q.map((v) => v.bayrak)) * 0.5 + (uc.some(kisi) ? 0.4 : 0) + Math.abs(da) * 0.03 + (H === st.H ? 0 : 0.05);
+              if (!en || n < en.n) en = { n, da, H };
+              if (n < 0.2) break ara;
             }
+            if (en) { st.a += en.da; st.H = en.H; }
           }
         }
         // Hareketli sakin (bisiklet, koşu; 7 Kasım: bisikletlide kamera geride kalıp kişiyi kesiyor, direk giriyordu):
@@ -779,6 +940,7 @@ for (const [ci, shot] of S.cekimler.entries()) {
   // Sıradaki yerin şantiye kutusu (yarı saydam taslak) yakın çekimlerde kadraja giriyordu (7 Kasım: bayrak kamerası
   // Lodos Kahvesi kutusunu gösterdi): sıradaki yeri göstermeyen çekimde kamera kutuya 70 m'den yakınsa gizli.
   if (!santiyeGoster) await page.evaluate(() => {
+    globalThis.__yerAdiYok = true; // "Çarşıda yeni dükkân · 2175. sakinde" levhası konu dışı çekimde beliriyordu (24 Aralık)
     const A = globalThis.__ada, g = A.scene.getObjectByName("santiye"), at = A.world.nextStage?.at;
     if (!g || !at) return;
     const d0 = globalThis.__yonetmen;
@@ -787,6 +949,8 @@ for (const [ci, shot] of S.cekimler.entries()) {
       g.visible = Math.hypot(A.camera.position.x - at[0], A.camera.position.z - at[1]) > 70;
     };
   });
+  // Kadrajın ölçümü: başta, ortada, sonda gerçek ışınlarla; kusur varsa söylenir (Claude çekimi değiştirir).
+  const olcAn = new Set([2, Math.round((shot.sure * fps) / 2), Math.round(shot.sure * fps) - 2]), kusur = {};
 
   const frames = Math.round(shot.sure * fps);
   const enc = ffmpeg(["-f", "image2pipe", "-framerate", String(fps), "-c:v", "mjpeg", "-i", "-",
@@ -815,6 +979,15 @@ for (const [ci, shot] of S.cekimler.entries()) {
       });
       window.__step(dt * 1000);
     }, { t, dt: 1 / fps, yazilar: shot.yazilar ?? [], g: starts[ci] + t, cues });
+    if (olcAn.has(f)) {
+      const q = await page.evaluate((ham) => {
+        const A = globalThis.__ada, K = globalThis.__kadraj, c = A.camera.position, b = A.controls.target;
+        if (A.people.poses[A.follower?.target?.i]?.indoor || K == null) return null; // iç mekân: tavanı açık ev, ölçülmez
+        const p = K.puan([c.x, c.y, c.z], [b.x, b.y, b.z], A.camera.fov, { gercek: true });
+        return K.neden(p, null);
+      }).catch(() => null);
+      if (q && !(shot.hareketAd === "whip" && f === 2)) (kusur[q] ??= []).push(t.toFixed(1));
+    }
     const buf = await page.screenshot({ type: "jpeg", quality: 93 });
     if (!enc.p.stdin.write(buf)) await new Promise((r) => enc.p.stdin.once("drain", r));
     if (f % fps === 0) process.stdout.write(`\r  çekim ${ci + 1}: ${f}/${frames} kare (${((Date.now() - t0) / 1000).toFixed(0)} sn)`);
@@ -823,6 +996,8 @@ for (const [ci, shot] of S.cekimler.entries()) {
   await enc.done;
   console.log(`\r  çekim ${ci + 1}: ${frames} kare → ${path}`);
   for (const m of await page.evaluate(() => globalThis.__uyarilar ?? [])) console.log(`  UYARI çekim ${ci + 1}: ${m}`);
+  for (const m of await page.evaluate(() => globalThis.__bilgi ?? [])) console.log(`  çekim ${ci + 1}: ${m}`);
+  for (const [m, z] of Object.entries(kusur)) console.log(`  UYARI çekim ${ci + 1}: ${m} (${z.join(", ")}. sn)`);
   // Sakin o an adada görünmüyorsa (vapurda/anakarada) bunu söyle: kare sakini göstermez, çekim değiştirilmeli.
   if (shot.sakinYorunge && (await page.evaluate(() => globalThis.__sakinYok === true)))
     console.log(`  UYARI çekim ${ci + 1}: sakin şu an adada görünmüyor (vapurda/anakarada ya da iç mekânı açılmayan bir binada); karede sakin yok. Bu çekimi başka yerle değiştir.`);

@@ -6,7 +6,7 @@
 // Senaryoda: seslendirme: [{ ses: "Meydan bankları için beş kişi lazım.", yazi: "Meydan bankları için 5 kişi lazım." }, ...]
 //   ses:  okunacak metin (sayılar yazıyla, yabancı kelime ve kullanıcı adı simgesi yok)
 //   yazi: altyazı (yoksa ses metni); "\n" satır kırar. Satır başına ~28 karakter, en fazla 2 satır.
-// Çıktı: cikti/<ad>/ses.mp3 (ham) ve ses.json { anahtar, sure, cumleler: [{ yazi, bas, son, kelimeler }] }
+// Çıktı: cikti/<ad>/ses.mp3 (ham) ve ses.json { anahtar, sure, cumleler: [{ yazi, bas, son, kelimeler }], hizalama }
 // (kelimeler: [[kelime, başlangıç sn], ...]; çekim geçişlerini kelimeye oturtmak için).
 // Ses ve ayarlar anlatım standardından (video/cikti/ANLATIM-STANDARDI.md, bölüm 7): değişirse orada da değişir.
 import { createHash } from "node:crypto";
@@ -20,6 +20,20 @@ export const SES = {
   voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true, speed: 1.0 }, // 10 Aralık: insansı (0,7/0/1,08 düz ve robot gibiydi),
 };
 
+/** Cümleler [{yazi, bas, son, kelimeler}]: harf hizalamasından (bas/son: metnin her harfinin zamanı). */
+function cumleKur(S, parts, bas, son) {
+  let pos = 0;
+  return parts.map((p, k) => {
+    const a = pos, b = pos + p.length - 1;
+    pos += p.length + 1;
+    const kelimeler = [];
+    // 10 Aralık: etiket ([sighs] …) kelime sayılmaz (altyazı/geçiş zamanları yalnız söylenen kelimelerden)
+    const etk = [...p.matchAll(/\[[^\]]*\]/g)].map((m) => [m.index, m.index + m[0].length]);
+    for (const m of p.matchAll(/[^\s]+/g)) if (!etk.some(([x, y]) => m.index >= x && m.index < y)) kelimeler.push([m[0], bas[a + m.index]]);
+    return { yazi: S.seslendirme[k].yazi ?? p, bas: bas[a], son: son[b], kelimeler };
+  });
+}
+
 export async function seslendir(S) {
   const out = resolve("cikti", S.ad);
   mkdirSync(out, { recursive: true });
@@ -27,13 +41,21 @@ export async function seslendir(S) {
   const text = parts.join(" ");
   const anahtar = createHash("sha256").update(JSON.stringify({ text, ...SES })).digest("hex").slice(0, 16);
   const jsonPath = `${out}/ses.json`;
+  // Kamera denemesi (gunluk.mjs --sessiz): ses üretilmez, süreler harf sayısından tahmin edilir (kredi harcamaz, dosya yazmaz).
+  if (S.sessiz) {
+    let t = 0;
+    const bas = [], son = [];
+    for (const ch of text) { bas.push(t); t += /[.!?…]/.test(ch) ? 0.28 : 0.062; son.push(t); }
+    return { anahtar: "sessiz", sure: t, cumleler: cumleKur(S, parts, bas, son) };
+  }
   if (existsSync(jsonPath) && existsSync(`${out}/ses.mp3`)) {
     const eski = JSON.parse(readFileSync(jsonPath, "utf8"));
-    // Anahtar yalnız sesi kapsar; altyazı (yazi) değişince ses yeniden üretilmez ama altyazı güncel metinden gelir
-    // (7 Kasım: --cekim-dene'de yalnız yazi değişince eski altyazı görünüyordu).
+    // Anahtar yalnız sesi kapsar; altyazı (yazi) ve cümle sınırları değişince ses yeniden üretilmez, cümleler kayıtlı harf
+    // hizalamasından yeniden kurulur (7 Kasım: eski altyazı görünüyordu; 25 Aralık: aynı metin başka yerden bölününce cümle
+    // sayısı tutmuyor, gunluk.mjs "Cannot read properties of undefined" ile çöküyordu: 6, 15, 18, 19 Aralık notları).
     if (eski.anahtar === anahtar) {
-      eski.cumleler.forEach((c, k) => { c.yazi = S.seslendirme[k].yazi ?? parts[k]; });
-      return eski;
+      if (eski.hizalama?.bas?.length === text.length) return { ...eski, cumleler: cumleKur(S, parts, eski.hizalama.bas, eski.hizalama.son) };
+      if (eski.cumleler.length === parts.length) { eski.cumleler.forEach((c, k) => { c.yazi = S.seslendirme[k].yazi ?? parts[k]; }); return eski; }
     }
   }
   const key = process.env.ELEVENLABS_API_KEY;
@@ -48,22 +70,13 @@ export async function seslendir(S) {
   const data = await res.json();
   writeFileSync(`${out}/ses.mp3`, Buffer.from(data.audio_base64, "base64"));
 
-  // Cümlelerin karakter aralığı → ilk karakterin başı, son karakterin sonu.
   const al = data.alignment;
   const chars = al.characters.join("");
   if (chars !== text) throw new Error("hizalama metni seslendirme metniyle aynı değil");
-  let pos = 0;
-  const cumleler = parts.map((p, k) => {
-    const a = pos, b = pos + p.length - 1;
-    pos += p.length + 1;
-    const kelimeler = [];
-    // 10 Aralık: etiket ([sighs] …) kelime sayılmaz (altyazı/geçiş zamanları yalnız söylenen kelimelerden)
-    const etk = [...p.matchAll(/\[[^\]]*\]/g)].map((m) => [m.index, m.index + m[0].length]);
-    for (const m of p.matchAll(/[^\s]+/g)) if (!etk.some(([x, y]) => m.index >= x && m.index < y)) kelimeler.push([m[0], al.character_start_times_seconds[a + m.index]]);
-    return { yazi: S.seslendirme[k].yazi ?? p, bas: al.character_start_times_seconds[a], son: al.character_end_times_seconds[b], kelimeler };
-  });
+  const bas = al.character_start_times_seconds, son = al.character_end_times_seconds;
+  const cumleler = cumleKur(S, parts, bas, son);
   const sure = al.character_end_times_seconds.at(-1);
-  const result = { anahtar, sure, cumleler };
+  const result = { anahtar, sure, cumleler, hizalama: { bas, son } };
   writeFileSync(jsonPath, JSON.stringify(result, null, 2));
   return result;
 }

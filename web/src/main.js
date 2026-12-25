@@ -455,6 +455,15 @@ if (globalThis.__ada) {
     try { hit = rc.intersectObjects(scene.children, true).find(opak); } catch { /* ışın atılamayan nesne: engel yok say */ }
     return [hit ? hit.distance : Infinity, L];
   };
+  // Kameradan bir noktaya bakan tek yönlü ışın: ekranda o yönde görünen ilk opak yüzey [uzaklık, x, y, z] (yoksa null).
+  // kaydet.mjs kadrajı bununla ölçer (25 Aralık: iş yeri çekimlerinde kamera komşu duvara/çatıya bakıyordu).
+  globalThis.__ada.gor = (cx, cy, cz, px, py, pz, uzak = 600) => {
+    o.set(cx, cy, cz); d.set(px - cx, py - cy, pz - cz).normalize();
+    rc.set(o, d); rc.near = 0.05; rc.far = uzak; rc.camera = camera;
+    let hit = null;
+    try { hit = rc.intersectObjects(scene.children, true).find(opak); } catch { /* ışın atılamayan nesne */ }
+    return hit ? [hit.distance, hit.point.x, hit.point.y, hit.point.z] : null;
+  };
   globalThis.__ada.engel = (ax, ay, az, bx, by, bz) => {
     const [h1] = ilk(ax, ay, az, bx, by, bz, 0.6, 0);
     const [h2, L] = ilk(bx, by, bz, ax, ay, az, 0, 0.6);
@@ -878,7 +887,7 @@ function tick() {
   if (Math.abs(viewKay) < 0.5 && !hedefKay) viewKay = 0;
   if (viewKay) camera.setViewOffset(innerWidth, innerHeight, 0, viewKay, innerWidth, innerHeight);
   else if (camera.view?.enabled) camera.clearViewOffset();
-  scaleLabels(labels, camera);
+  scaleLabels(labels, camera, globalThis.__yerAdiYok);
 
   const sel = ui.selected();
   if (sel != null && shoulder) {
@@ -892,7 +901,7 @@ function tick() {
     // Video kaydında (__isaretsiz) iğne yok: yakın çekimde ad etiketinin önüne biniyordu (6 Kasım); halka kalır.
     pin.visible = !globalThis.__isaretsiz;
     ring.scale.setScalar(1 + (real % 1.2) * 0.4);
-    ring.visible = true;
+    ring.visible = globalThis.__isaretsiz !== "hepsi"; // sakin görünmüyorsa (kaydet.mjs) halka da yok
   } else {
     // Seçili araç: işaret aracın üstünde (park halindeyse park yerinde).
     const vr = ui.selectedVehicle();

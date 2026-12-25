@@ -34,6 +34,7 @@ export function buildLabels(world) {
   for (const l of world.labels) {
     const sprite = textSprite(l.text);
     sprite.position.set(l.x, Math.max(world.height(l.x, l.z), 1) + l.h, l.z);
+    sprite.userData.site = !!l.site; // sıradaki yer ("… 2175. sakinde")
     group.add(sprite);
   }
   return group;
@@ -43,13 +44,13 @@ export function buildLabels(world) {
  * Levhaları ekranda hep aynı boyda tutar; çok yakındayken ve kamera sokak seviyesindeyken (yerden 35 m'den
  * alçak) gizler: aşağıdan bakınca uzaktaki yerlerin adları binaların yanında havada asılı duruyordu.
  */
-export function scaleLabels(labels, camera) {
+export function scaleLabels(labels, camera, gizli = false) {
   const low = camera.position.y < 36;
   for (const s of labels.children) {
     const d = camera.position.distanceTo(s.position);
     // Dikey (telefon) ekranda yatay görüş dar: etiketler orantılı küçülür.
     const h = d * 0.035 * Math.min(1, Math.max(0.55, camera.aspect));
     s.scale.set(h * s.userData.aspect, h, 1);
-    s.visible = d > 120 && !low;
+    s.visible = d > 120 && !low && !(gizli && s.userData.site);
   }
 }
