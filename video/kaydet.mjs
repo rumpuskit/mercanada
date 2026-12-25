@@ -162,7 +162,7 @@ function HAREKET({ h, sure, olayBek }) {
   const MEYDAN = [0, -12];
   const gyKapi = (d) => yerY(d[0], d[1]);
   const nokta = (xz, yk) => [xz[0], yerY(xz[0], xz[1]) + yk, xz[1]];
-  let Tn = null, oneri = null, pay = 1.2, hareketli = null, yOfs = h.bak ?? 0, tur = h.tur, dMin = 0, tam = false, dTaban = 0, bina = null;
+  let dz = null, Tn = null, oneri = null, pay = 1.2, hareketli = null, yOfs = h.bak ?? 0, tur = h.tur, dMin = 0, tam = false, dTaban = 0, bina = null;
   const elle = !!h.aciSabit, isyeri = typeof h.hedef === "string" && h.hedef.startsWith("isyeri:");
   if (isyeri) h = { ...h, aciSabit: true }; // hareket, aramanın bulduğu temiz kadrajın içinde kalır
   const hd = h.hedef;
@@ -207,6 +207,7 @@ function HAREKET({ h, sure, olayBek }) {
       Tn = nokta(k, 1.5);
       oneri = Math.atan2(odak[0] - k[0], odak[1] - k[1]);
       dMin = Math.max(8, Math.hypot(k[0] - odak[0], k[1] - odak[1]) * 0.7); tam = true; // kamera tam bu uzaklıkta
+      if (O.plan.tur === "yunus" || O.plan.tur === "balina") { dMin = Math.min(dMin, 17); h = { ...h, D: Math.min(h.D ?? 17, 17) }; } // sürü açıkta: seyirciler 30 m'den nokta gibiydi
     } else if (odak) {
       Tn = nokta(odak, hd === "olay-hava" ? 10 : O.odakY ?? 2);
       // Deniz olayında kamera kıyıdan bakar; diğerlerinde olayın önü (yon).
@@ -217,7 +218,18 @@ function HAREKET({ h, sure, olayBek }) {
     // Deniz olayı (yunus/balina): hedef sürünün merkezi (O.suru, hareketli); yakın çekimde başta su üstünde olan
     // hayvanın yeri (O.canli, sabit nokta: sıçrama orada olur).
     const deniz = O?.plan && (O.plan.tur === "yunus" || O.plan.tur === "balina") && hd !== "olay-kalabalik" && hd !== "olay-hava";
-    if (deniz) {
+    if (h.deniz && O?.hayvan) {
+      // Seçilen hayvan (denizAni): kamera sürüyle birlikte kayar, sıçramanın tepesinde hayvan kadrajın ortasında.
+      const P = O.hayvan(h.deniz.id, h.deniz.dk), m0 = O.suru(h.deniz.dk), ox = P[0] - m0[0], oz = P[2] - m0[2], boy = P[5];
+      dz = { yon: Math.atan2(P[3], P[4]), boy, y: boy > 4 ? boy * 0.13 : 0.75 };
+      // Yatayda hayvanın kendisi (ileri atılışı yumuşak), dikeyde sıçramanın üçte biri: tepe noktası kadrajdan çıkmaz.
+      hareketli = () => {
+        const v = O.suru(), p = O.hayvan(h.deniz.id);
+        return v && p ? { x: lerp(v[0] + ox, p[0], 0.75), y: dz.y + 0.35 * Math.max(0, p[1]), z: lerp(v[2] + oz, p[2], 0.75), heading: 0 } : null;
+      }; yOfs = 0;
+      const k = (boy > 4 ? boy / 13 : 1) * (h.deniz.parca ? 0.65 : 1); // yavru balina; yalnız kuyruk/yüzgeç görünüyorsa daha yakın
+      h = { ...h, D: Math.min(h.D * k, boy / (0.41 * 0.2)), H: h.H * k }; // gövde kadraj genişliğinin en az beşte biri
+    } else if (deniz) {
       const c0 = hd === "olay-yakin" && typeof O.canli === "function" ? O.canli() : null;
       const xyz = (v) => (v ? { x: v[0], y: v[1], z: v[2], heading: 0 } : null);
       if (c0) Tn = [c0[0], c0[1] + 0.5, c0[2]];
@@ -343,6 +355,22 @@ function HAREKET({ h, sure, olayBek }) {
     takip: () => ({ arac: true }),
     yanTakip: () => ({ arac: true }),
   };
+  if (dz) {
+    // Deniz çekimi: yükseklik su düzeyinden, alçak ufuk; hareketler hayvana göre (genel sınırlar 60 m'lik kadraj içindi).
+    const su = (a, d, hh, yan = 0) => [Tn[0] + Math.sin(a) * d + Math.cos(a) * yan, Math.max(0.8, hh), Tn[2] + Math.cos(a) * d - Math.sin(a) * yan];
+    const g = (kD, kH = kD) => [D0 * kD, H0 * kH];
+    const DM = {
+      el: { e: (r) => r, cam: (a, u) => su(a + s * 0.06 * u, D0 * (1 - 0.08 * u), H0, s * 0.3 * Math.sin(u * Math.PI)), bak: T },
+      alcak: { e: ease, cam: (a, u) => su(a + s * (0.25 - 0.2 * u), D0 * (1 - 0.1 * u), 0.9 + H0 * 0.15), bak: T },
+      vinc: { e: ease, cam: (a, u) => su(a + s * 0.15 * u, lerp(g(0.85)[0], g(1.1)[0], u), lerp(H0 * 0.35, H0 * 1.7, u)), bak: T },
+      yanKay: { e: (r) => r, cam: (a, u) => su(a, D0, H0, s * D0 * 0.22 * (2 * u - 1)), bak: T },
+      yorunge: { e: ease, cam: (a, u) => su(a + s * 0.5 * (u - 0.5), D0 * (1 - 0.1 * u), H0), bak: T },
+      drone: { uzak: true, e: (r) => 1 - (1 - r) ** 2, cam: (a, u) => su(a + s * 0.3 * (1 - u), D0 * lerp(1.8, 0.85, u), H0 * lerp(1.7, 0.6, u)), bak: T },
+      tele: { uzak: true, e: (r) => r, cam: (a) => su(a, D0 * 2.6, H0 * 1.7), bak: (a, u) => { const y = s * D0 * 0.03 * (2 * u - 1); return [Tn[0] + Math.cos(a) * y, Tn[1], Tn[2] - Math.sin(a) * y]; }, fov: () => 16 },
+    };
+    if (!DM[tur]) tur = "el";
+    for (const k in DM) M[k] = () => DM[k];
+  }
   if (!M[tur]) { uyar(`bilinmeyen hareket "${tur}": yorunge`); tur = "yorunge"; }
   if ((tur === "takip" || tur === "yanTakip") && !hareketli) { uyar(`${tur} yalnız olay aracında ("olay-arac:<ad>"): el`); tur = "el"; }
   let m = M[tur]();
@@ -376,7 +404,24 @@ function HAREKET({ h, sure, olayBek }) {
   };
   const olayBina = O?.bina && typeof hd === "string" && hd.startsWith("olay") ? W.buildings.find((b) => b === O.bina || (Math.abs(b.x - O.bina.x) < 0.5 && Math.abs(b.z - O.bina.z) < 0.5)) ?? null : null;
   let a = (oneri ?? 0) + (h.a ?? (oneri == null ? 0.6 : 0));
-  if (!m.arac && !(hareketli && tur === "tele")) {
+  if (dz) {
+    // Yandan (sıçrama profilden okunur); iki yandan arkasında kara olan yeğlenir (boş ufuk yerine ada).
+    const K = globalThis.__kadraj, el = kl(h.a ?? 0, -0.6, 0.6);
+    const kara = (c) => {
+      const g0 = Math.atan2(Tn[0] - c[0], Tn[2] - c[2]);
+      let n = 0;
+      for (const o of [-0.16, -0.08, 0, 0.08, 0.16]) for (let d = 30; d < 420; d += 10) if (W.groundY(Tn[0] + Math.sin(g0 + o) * d, Tn[2] + Math.cos(g0 + o) * d) > 0.6) { n += 0.2; break; }
+      return n;
+    };
+    let en = null;
+    for (const y of [Math.PI / 2, -Math.PI / 2]) for (const da of [0, 0.3, -0.3, 0.6, -0.6]) {
+      const aa = dz.yon + y + da + el, C = [0, 0.5, 1].map((u) => m.cam(aa, u, u * sure));
+      const p = Math.min(...C.map((c) => K.puan(c, Tn, m.fov ? m.fov(0.5) : 40, {}).p)) - (C.some((c) => W.groundY(c[0], c[2]) > c[1] - 0.6) ? 3 : 0);
+      const n = p + 0.9 * kara(C[1]) - 0.35 * Math.abs(da);
+      if (!en || n > en.n) en = { n, aa };
+    }
+    a = en.aa;
+  } else if (!m.arac && !(hareketli && tur === "tele")) {
     // Hareketli hedefte (park etmiş çekici, zeplin) arama hedefin şu anki yerine göre.
     const K = globalThis.__kadraj;
     // Bir adayın baş/orta/son karesinin en kötüsü (whip'in başındaki dönüş sayılmaz).
@@ -438,7 +483,7 @@ function HAREKET({ h, sure, olayBek }) {
       if (p) {
         const y = (p.y ?? yerY(p.x, p.z)) + yOfs, hdg = p.heading ?? 0;
         if (st.x == null) Object.assign(st, { x: p.x, y, z: p.z, hd: hdg });
-        const kp = 1 - Math.exp(-dt * 7), kh = 1 - Math.exp(-dt * 2.5);
+        const kp = dz ? 1 : 1 - Math.exp(-dt * 7), kh = 1 - Math.exp(-dt * 2.5);
         st.x += (p.x - st.x) * kp; st.y += (y - st.y) * kp; st.z += (p.z - st.z) * kp;
         st.hd += Math.atan2(Math.sin(hdg - st.hd), Math.cos(hdg - st.hd)) * kh;
       }
@@ -563,6 +608,37 @@ async function sakinSaati(page, shot, no) {
   const gun = await page.evaluate(() => { const A = globalThis.__ada, f = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.floor(m) % 60).padStart(2, "0")}`; return A.people.plans[A.follower.target.i].map((s) => `${f(s.bas)} ${s.ne}`).join(", "); });
   console.log(`  çekim ${no}: ±40 dk içinde görünür an yok. Sakinin günü: ${gun}`);
 }
+/** Yunus/balina çekimi (25 Aralık: çekimlerin çoğunda hayvan su altındaydı): verilen saatin ±2,5 (balina ±6) dakikasında, tepesi çekimin
+ *  ortasına gelen en iyi sıçrama seçilir. Önceki deniz çekimlerinin anları sırayla yeniden hesaplanır: aynı sıçrama iki
+ *  çekimde kullanılmaz. */
+const denizCekimi = (c) => (c.olayBek === "yunus" || c.olayBek === "balina") && /^olay(-yakin|-tele|-hava)?$/.test(c.hareket?.hedef ?? "");
+async function denizAni(page, cekimler, ci) {
+  const shot = cekimler[ci], hizi = (c) => Number(/hiz=([\d.]+)/.exec(c.adres)?.[1] ?? 1) || 1;
+  const L = cekimler.slice(0, ci + 1).filter(denizCekimi).map((c) => { const q = /saat=(\d+):(\d+)(?::(\d+))?/.exec(c.adres); return { dk: +q[1] * 60 + +q[2] + (+q[3] || 0) / 60, sure: (c.sure * hizi(c)) / 60 }; });
+  const an = await page.evaluate(({ L, tur }) => {
+    const O = globalThis.__ada.olay, dolu = [], ara = tur === "balina" ? 6 : 2.5; // balina 46 sn'de bir, yunuslar sürekli
+    if (O?.plan?.tur !== tur || !O.denizAnlar) return null;
+    let son = null;
+    for (const c of L) {
+      const A = O.denizAnlar(c.dk - ara, c.dk + ara);
+      son = null;
+      for (const a of A) {
+        const bas = a.dk - c.sure * 0.45;
+        if (dolu.some((d) => bas < d + c.sure && d < bas + c.sure)) continue;
+        const es = A.filter((b) => b !== a && b.dk > bas + c.sure * 0.1 && b.dk < bas + c.sure * 0.9).reduce((n, b) => n + b.puan, 0);
+        const p = a.puan + 0.3 * es - 0.4 * Math.abs(a.dk - c.dk);
+        if (!son || p > son.p) son = { p, bas, id: a.id, dk: a.dk, parca: !!a.parca, fark: bas - c.dk };
+      }
+      if (son) dolu.push(son.bas);
+    }
+    return son;
+  }, { L, tur: shot.olayBek });
+  if (!an) return console.log(`  UYARI çekim ${ci + 1}: bu saatte su üstünde ${shot.olayBek} yok (olayın "oyun" evresinden bir saat ver)`);
+  const kare = shot.isinma ?? 20;
+  await page.evaluate((ofs) => globalThis.__saatBasaAl?.(ofs), kare / 30 - (an.fark * 60) / hizi(shot));
+  for (let k = 0; k < kare; k++) await page.evaluate(() => window.__step(1000 / 30));
+  shot.hareket = { ...shot.hareket, deniz: { id: an.id, dk: an.dk, parca: an.parca } };
+}
 /** Sayfayı açar; ağ takılırsa bir kez daha dener (12 Aralık: önizlemede çekim 10 zaman aşımıyla düştü). */
 async function ac(page, url) {
   for (let k = 0; ; k++) {
@@ -666,6 +742,7 @@ for (const [ci, shot] of S.cekimler.entries()) {
   // Isınma: benzetim birkaç saniye ilerlesin (yürüyüşler, araçlar yerleşsin).
   for (let k = 0; k < (shot.isinma ?? 20); k++) await page.evaluate(() => window.__step(1000 / 30));
   if (shot.sakinYorunge) await sakinSaati(page, shot, ci + 1);
+  if (denizCekimi(shot)) await denizAni(page, S.cekimler, ci);
   const santiyeGoster = shot.yorunge?.hedef === "siradaki" || shot.hareket?.hedef === "siradaki";
   // Hareket kurulamazsa (sayfa API'si eksik vb.) çekim düşmez: meydanın geniş açısına yavaş yörünge (UYARI).
   if (shot.hareket) await page.evaluate(HAREKET, { h: shot.hareket, sure: shot.sure, olayBek: shot.olayBek ?? null }).catch(async (e) => {
@@ -986,7 +1063,8 @@ for (const [ci, shot] of S.cekimler.entries()) {
         const p = K.puan([c.x, c.y, c.z], [b.x, b.y, b.z], A.camera.fov, { gercek: true });
         return K.neden(p, null);
       }).catch(() => null);
-      if (q && !(shot.hareketAd === "whip" && f === 2)) (kusur[q] ??= []).push(t.toFixed(1));
+      // Hortumda kadraj zaten gökyüzü ve denizdir: kusur değil.
+      if (q && !(shot.olayBek === "hortum" && q.startsWith("neredeyse yalnız")) && !(shot.hareketAd === "whip" && f === 2)) (kusur[q] ??= []).push(t.toFixed(1));
     }
     const buf = await page.screenshot({ type: "jpeg", quality: 93 });
     if (!enc.p.stdin.write(buf)) await new Promise((r) => enc.p.stdin.once("drain", r));

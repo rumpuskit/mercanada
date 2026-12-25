@@ -8,6 +8,7 @@
 //   odak(minute) → [x, y, z]: şu an en ilgi çekici hayvan (havadaki/sıçramak üzere olan yunus; balinada etkinlikteki),
 //   merkez(minute) → [x, y, z]: sürünün (balinanın) ortası, yumuşak hareket (kamera hedefi için),
 //   havada(minute) → havada olan yunus sayısı (balinada 0),
+//   anlar(m0, m1) → su üstü anları (sıçrama, kuyruk; video), hayvan(id, minute) → [x, y, z, fx, fz, boy],
 //   yer → son yerSec sonucu }
 // odak/merkez/havada'da minute verilmezse son update dakikası kullanılır; odak/merkez aynı diziyi yeniden kullanır
 // (ayırmasız): saklanacaksa kopyalanmalı. Denetimde (?denetle) API ayrıca __ada.scene.getObjectByName("deniz").userData.deniz.
@@ -867,7 +868,38 @@ export function buildDeniz({ world, scene }) {
     for (let j = 0; j < H.N; j++) if (yunusDurum(j, t, YD2).y > -0.2) n++;
     return n;
   }
-  const api = { group, yerSec, update, odak, merkez, havada, get yer() { return S.yer; } };
+  /** Su üstü anları [m0, m1] dakika aralığında (video: çekim anı buna göre seçilir): { dk: tepe anı, id, puan, parca? }. */
+  const PUAN = [0, 0, 1.2, 3.2, 3, 3.4, 0.6, 2];
+  function anlar(m0, m1) {
+    const L = [];
+    if (!H.T || !S.yer) return L;
+    const ta = (Math.max(m0, S.bas) - S.bas) * 60, tb = Math.min((m1 - S.bas) * 60, H.T);
+    if (H.tur === "yunus") {
+      for (let b = Math.max(0, Math.floor(ta / B) - 1); b * B < tb; b++) {
+        const i = vurus(b), tip = VT[i];
+        if (tip < 2) continue;
+        const t = b * B + VOF[i] + (tip === 6 ? 1.2 : VSURE[i] / 2);
+        if (t >= ta && t <= tb) L.push({ dk: S.bas + t / 60, id: VS[i], puan: PUAN[tip] + VH[i] * 0.3 });
+      }
+      return L;
+    }
+    for (let i = 0; i < 2; i++) {
+      const kay = (i ? 23 : 0) + H.fi * 2, c = i ? 0.35 : 1;
+      for (let k = Math.floor((ta + kay) / BW) - 1; k * BW - kay < tb; k++) {
+        const tc = k * BW - kay, tur = balinaTur(i, k);
+        for (const [t, p] of [[tc + 16.7, 2], tur === 1 ? [tc + 29 + BR[i].Tb / 2, 6] : tur ? [tc + 27, 3] : null].filter(Boolean))
+          if (t >= Math.max(ta, 25) && t <= Math.min(tb, H.T - 60)) L.push({ dk: S.bas + t / 60, id: i, puan: p * c, parca: p < 6 }); // parca: yalnız kuyruk/yüzgeç su üstünde
+      }
+    }
+    return L;
+  }
+  /** Hayvanın o andaki yeri ve yönü: [x, y, z, fx, fz, boy (m)]. */
+  function hayvan(id, minute = S.dk) {
+    if (!H.T || !S.yer) return null;
+    const t = (minute - S.bas) * 60, D = H.tur === "yunus" ? yunusDurum(id, t, YD2) : balinaDurum(id, t, BD2);
+    return [D.x, D.y, D.z, D.fx, D.fz, H.tur === "yunus" ? YL : BL * balinalar[id].olcek];
+  }
+  const api = { group, yerSec, update, odak, merkez, havada, anlar, hayvan, get yer() { return S.yer; } };
   group.userData.deniz = api; // denetim (?denetle): __ada.scene içinden erişilir
   return api;
 }

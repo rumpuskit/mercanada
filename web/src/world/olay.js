@@ -102,6 +102,9 @@ export function buildOlay({ world, scene, sky, params, traffic, zeplin = null, y
   // Deniz olayında canlı hedef: şu an zıplayan/yüzeye çıkan hayvan [x, y, z] ve sürünün ortası (kopya döner).
   api.canli = (m) => { const v = deniz.odak?.(m); return v ? [...v] : null; };
   api.suru = (m) => { const v = deniz.merkez?.(m); return v ? [...v] : null; };
+  // Video (25 Aralık): çekim, hayvanın su üstünde olduğu ana alınır ve kamera o hayvanı izler.
+  api.denizAnlar = (a, b) => deniz.anlar?.(a, b) ?? [];
+  api.hayvan = (id, m) => deniz.hayvan?.(id, m) ?? null;
   // Fırtına: şimşek dakikaları (video kesmeleri için) ve gökkuşağı/rüzgâr yönü.
   api.simsekler = (a, b) => { const S = yuvalar.find((y) => y?.plan?.tur === "firtina"); return S ? hava.simsekler?.(S.plan, a, b) ?? [] : []; };
   api.havaBilgi = hava.bilgi;

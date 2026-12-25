@@ -470,6 +470,18 @@ const OLAY_CEKIM = {
   "olay-hava": { D: 120, H: 6, secenek: ["yanKay", "tele"] },
   "olay-arac": { D: 14, H: 4, secenek: ["takip", "yanTakip"] },
 };
+/** Yunus ve balina (25 Aralık, "denizde uzakta kalıyor"): kamera suyun üstünde, hayvanın yanında. Yunus 2,4 m, balina 13 m:
+ *  uzaklıklar gövde kadrajın ~üçte birini dolduracak kadar; an ve yön kaydet.mjs'te (denizAni) seçilir. */
+const DENIZ_CEKIM = {
+  yunus: { olay: { D: 15, H: 3.2 }, "olay-yakin": { D: 11.5, H: 1.3 }, "olay-tele": { D: 17, H: 4 }, "olay-hava": { D: 17, H: 7 } },
+  balina: { olay: { D: 44, H: 8 }, "olay-yakin": { D: 32, H: 2.6 }, "olay-tele": { D: 52, H: 9 }, "olay-hava": { D: 54, H: 20 } },
+};
+const DENIZ_SECENEK = { olay: ["yanKay", "yorunge", "vinc"], "olay-yakin": ["el", "alcak"], "olay-tele": ["tele", "yanKay"], "olay-hava": ["drone", "vinc"] };
+/** Küçük ya da uzak konu: yükselen ve uzaklaşan hareket konuyu kaybettiriyor (fok: kayadaki tek hayvan; hortum: kadraj dışı). */
+const OLAY_OZEL = {
+  fok: { olay: { D: 40, H: 18, secenek: ["yanKay", "yorunge", "el"] }, "olay-yakin": { secenek: ["el", "whip"] }, "olay-tele": { D: 34, H: 9, secenek: ["yanKay"] }, "olay-hava": { D: 40, H: 26, secenek: ["yorunge", "yanKay"] } },
+  hortum: { olay: { secenek: ["yanKay", "el", "tele"] } },
+};
 /** Aynı uyarı bölünen çekimin her parçasında tekrarlanmasın. */
 const uyarilan = new Set();
 const birKez = (m) => { if (!uyarilan.has(m)) { uyarilan.add(m); console.log(m); } };
@@ -877,7 +889,8 @@ function olayCekimi(ad0, a, L, arayuz) {
   // Hava çekimi yalnız hava/deniz olayında anlamlı; kaza ve yangında geniş olay çekimi (yangında duman gökyüzünde).
   // Elektrik kesintisinde odak konut sokağı: alçak hava çekimi binalara çarpıyordu (17 Kasım denemesi) → geniş olay çekimi.
   const ad = ad0 === "olay-hava" && (olay?.tur === "kaza" || olay?.tur === "elektrik") ? "olay" : ad0;
-  const tur = ad.startsWith("olay-arac:") ? "olay-arac" : ad, b = OLAY_CEKIM[tur];
+  const tur = ad.startsWith("olay-arac:") ? "olay-arac" : ad, dz = DENIZ_CEKIM[olay?.tur]?.[tur];
+  const b = OLAY_CEKIM[tur] && { ...OLAY_CEKIM[tur], ...OLAY_OZEL[olay?.tur]?.[tur], ...(dz ? { ...dz, goz: null, secenek: DENIZ_SECENEK[tur] } : {}) };
   if (!b) { console.log(`UYARI: bilinmeyen olay çekimi "${ad}" (${Object.keys(OLAY_CEKIM).join(", ")}): meydan`); return L.meydan(); }
   if (!olay) {
     const yedek = ad === "olay-hava" || ad === "olay-tele" ? "ucus" : "meydan";
