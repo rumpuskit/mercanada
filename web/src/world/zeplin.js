@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { TZ_OFFSET } from "../sim.js";
 import { portre, zeplinAnmaTuvali } from "./anma.js";
+import { drawEmblem as drawMark, drawWordmark } from "../marka.js";
 
 const L = 62, R = 8.1;
 const NAVY = "#1d3156", BELLY = "#28477a", CORAL = "#e9667f", CORAL_D = "#c84c66", PEARL = "#f6f4ef", TEAL = "#2f9c9a";
@@ -59,19 +60,9 @@ function hullGeometry(ns, na) {
   return g;
 }
 
-/** Ada amblemi: mercan daire, güneş ve dalgalar. */
+/** Ada amblemi, beyaz halkasıyla. */
 function drawEmblem(g, cx, cy, rr) {
-  g.fillStyle = CORAL; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill();
-  g.save(); g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.clip();
-  g.fillStyle = "#ffd98a"; g.beginPath(); g.arc(cx + rr * 0.15, cy - rr * 0.12, rr * 0.36, 0, Math.PI * 2); g.fill();
-  for (const [dy, c] of [[0.22, "rgba(255,255,255,0.95)"], [0.5, "rgba(47,156,154,0.95)"]]) {
-    g.fillStyle = c;
-    g.beginPath();
-    g.moveTo(cx - rr, cy + rr * dy);
-    for (let k = 0; k <= 32; k++) g.lineTo(cx - rr + (2 * rr * k) / 32, cy + rr * dy + Math.sin(k * 0.8 + dy * 5) * rr * 0.08);
-    g.lineTo(cx + rr, cy + rr); g.lineTo(cx - rr, cy + rr); g.closePath(); g.fill();
-  }
-  g.restore();
+  drawMark(g, cx, cy, rr);
   g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = rr * 0.072;
   g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.stroke();
 }
@@ -106,9 +97,8 @@ function defaultAd(W, H) {
   };
   const left = W * 0.225, max = W * 0.74;
   g.textBaseline = "alphabetic"; g.textAlign = "left";
-  const big = fit("MERCANADA", "900 PXpx Nunito, sans-serif", Math.round(H * 0.42), max);
-  g.fillStyle = "#ffffff";
-  g.fillText("MERCANADA", left, H * 0.55);
+  drawWordmark(g, left, H * 0.55, H * 0.31, "#ffffff");
+  const big = Math.round(H * 0.38);
   fit("Takip et, adaya taşın", "800 PXpx Nunito, sans-serif", Math.round(big * 0.34), max);
   g.fillStyle = "#ffd3dc";
   g.fillText("Takip et, adaya taşın", left + big * 0.04, H * 0.73);

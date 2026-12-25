@@ -2,10 +2,12 @@
 // main.js'teki capture() ile alınır (o karede çizilip hemen kopyalanır); kart 2D tuvalde çizilir.
 // Telefonda sistem paylaşım menüsü (dosya + bağlantı), olmayan tarayıcıda PNG indirilir ve bağlantı kopyalanır.
 import { TIKTOK } from "./config.js";
+import { drawEmblem, drawWordmark } from "./marka.js";
 
 const SITE = "mercanada.rumpuskit.com";
 const FONT = "Nunito, system-ui, sans-serif";
 const C = { ink: "#1f2a3a", soft: "#5b6676", coral: "#e0607a", navy: "#1d3156", paper: "#fbf8f3", line: "#ece5da" };
+const DENIZ = "#155a93";
 
 /** Tuvale yazı: sığmazsa küçültür. */
 function fitText(g, text, x, y, max, size, weight = 800, color = C.ink, align = "left") {
@@ -30,19 +32,6 @@ function cover(g, img, x, y, w, h) {
   g.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
 }
 
-/** Mercanada amblemi (mercan daire, güneş, dalga): sitedeki simgenin tuval hâli. */
-function emblem(g, cx, cy, r) {
-  g.save();
-  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = C.coral; g.fill(); g.clip();
-  g.beginPath(); g.arc(cx + r * 0.15, cy - r * 0.12, r * 0.36, 0, Math.PI * 2); g.fillStyle = "#ffd98a"; g.fill();
-  for (const [dy, c] of [[0.22, "#ffffff"], [0.5, "#2f9c9a"]]) {
-    g.beginPath(); g.moveTo(cx - r, cy + r * dy);
-    for (let k = 0; k <= 24; k++) g.lineTo(cx - r + (2 * r * k) / 24, cy + r * dy + Math.sin(k * 0.8 + dy * 5) * r * 0.08);
-    g.lineTo(cx + r, cy + r); g.lineTo(cx - r, cy + r); g.closePath(); g.fillStyle = c; g.fill();
-  }
-  g.restore();
-}
-
 /**
  * Sakin kartı. shot: sahne görüntüsü (tuval). info: { handle, letter, color, title, rows: [[başlık, değer]], now, link }.
  * Dönen: 1080×1920 tuval.
@@ -60,9 +49,9 @@ export function residentCard(shot, info) {
   fade.addColorStop(0, "rgba(251,248,243,0)"); fade.addColorStop(1, C.paper);
   g.fillStyle = fade; g.fillRect(0, SH - 260, W, 260);
   // Üst bant: amblem ve ad.
-  roundRect(g, 48, 48, 430, 96, 48); g.fillStyle = "rgba(255,255,255,0.88)"; g.fill();
-  emblem(g, 98, 96, 30);
-  fitText(g, "Mercanada", 144, 113, 320, 46, 900);
+  roundRect(g, 48, 48, 400, 104, 52); g.fillStyle = "rgba(255,255,255,0.88)"; g.fill();
+  drawEmblem(g, 100, 100, 38);
+  drawWordmark(g, 158, 118, 38, DENIZ);
   // Kart.
   const top = SH - 150;
   roundRect(g, 48, top, W - 96, 860, 44); g.fillStyle = "#ffffff"; g.fill();
@@ -99,8 +88,8 @@ export function photoFrame(shot, caption) {
   const g = cv.getContext("2d");
   g.drawImage(shot, 0, 0);
   g.fillStyle = C.paper; g.fillRect(0, H, W, band);
-  emblem(g, band * 0.55, H + band / 2, band * 0.3);
-  fitText(g, "Mercanada", band * 1.0, H + band * 0.64, W * 0.4, band * 0.42, 900);
+  drawEmblem(g, band * 0.55, H + band / 2, band * 0.36);
+  drawWordmark(g, band * 1.08, H + band * 0.67, band * 0.32, DENIZ);
   fitText(g, `${caption} · ${SITE}`, W - band * 0.4, H + band * 0.62, W * 0.55, band * 0.3, 700, C.soft, "right");
   return cv;
 }
